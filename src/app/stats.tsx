@@ -3,14 +3,16 @@ import { useCallback, useState } from 'react';
 import { ScrollView } from 'react-native';
 import { Card, ChipGroup, Label, Muted, Screen, StatRow } from '@/components/ui';
 import { getFaction } from '@/data/factions';
+import { getDisposition } from '@/data/missions';
 import { supabase } from '@/lib/supabase';
 
-type Tab = 'factions' | 'detachments' | 'primaries' | 'secondaries';
+type Tab = 'factions' | 'detachments' | 'dispositions' | 'primaries' | 'secondaries';
 type AnyRow = Record<string, string | number | null>;
 
 const VIEWS: Record<Tab, { view: string; order: string }> = {
   factions: { view: 'faction_stats', order: 'win_rate' },
   detachments: { view: 'detachment_stats', order: 'win_rate' },
+  dispositions: { view: 'disposition_stats', order: 'win_rate' },
   primaries: { view: 'primary_stats', order: 'avg_primary_vp' },
   secondaries: { view: 'secondary_stats', order: 'avg_vp' },
 };
@@ -37,6 +39,8 @@ export default function Stats() {
         return { label: `${getFaction(String(r.faction))?.name ?? r.faction} (${r.games})`, value: `${r.win_rate ?? 0}% · ${r.avg_vp ?? 0} PV` };
       case 'detachments':
         return { label: `${r.detachment} (${r.games})`, value: `${r.win_rate ?? 0}%` };
+      case 'dispositions':
+        return { label: `${getDisposition(String(r.force_disposition))?.name ?? r.force_disposition} (${r.games})`, value: `${r.win_rate ?? 0}% · ${r.avg_vp ?? 0} PV` };
       case 'primaries':
         return { label: `${r.primary_mission} (${r.games})`, value: `${r.avg_primary_vp ?? 0} PV` };
       case 'secondaries':
@@ -48,8 +52,8 @@ export default function Stats() {
     <Screen>
       <ScrollView contentContainerStyle={{ padding: 16 }}>
         <ChipGroup
-          options={['factions', 'detachments', 'primaries', 'secondaries'] as const}
-          labels={{ factions: 'Facciones', detachments: 'Destacamentos', primaries: 'Principales', secondaries: 'Secundarias' }}
+          options={['factions', 'detachments', 'dispositions', 'primaries', 'secondaries'] as const}
+          labels={{ factions: 'Facciones', detachments: 'Destacamentos', dispositions: 'Dispositions', primaries: 'Principales', secondaries: 'Secundarias' }}
           value={tab}
           onChange={(v) => v && setTab(v)}
         />
@@ -57,6 +61,7 @@ export default function Stats() {
           <Label>
             {tab === 'factions' && '% victorias y PV medios'}
             {tab === 'detachments' && '% victorias'}
+            {tab === 'dispositions' && '% victorias y PV medios por Force Disposition'}
             {tab === 'primaries' && 'PV medios de principal por partida'}
             {tab === 'secondaries' && 'PV medios cada vez que se puntúa'}
           </Label>

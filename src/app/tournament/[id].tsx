@@ -16,6 +16,7 @@ import {
   StatRow,
   styles,
 } from '@/components/ui';
+import { DetachmentSelector } from '@/components/army';
 import { ALLEGIANCE_LABEL, FACTIONS, getFaction } from '@/data/factions';
 import { DEPLOYMENTS } from '@/data/missions';
 import { useAuth } from '@/lib/auth';
@@ -447,11 +448,12 @@ function EntriesTab({
   const isTeam = t.format === 'team';
   const open = t.status === 'registration';
   const [faction, setFaction] = useState<string | null>(myEntry?.faction ?? null);
-  const [detachment, setDetachment] = useState<string | null>(myEntry?.detachment ?? null);
+  const [detachments, setDetachments] = useState<string[]>(
+    myEntry?.detachments?.length ? myEntry.detachments : myEntry?.detachment ? [myEntry.detachment] : [],
+  );
   const [list, setList] = useState(myEntry?.army_list ?? '');
   const [teamId, setTeamId] = useState<string | null>(myEntry?.team_id ?? null);
   const [newTeam, setNewTeam] = useState('');
-  const f = getFaction(faction);
   const teamCount = (id: string) => entries.filter((e) => e.team_id === id).length;
 
   async function register() {
@@ -472,7 +474,8 @@ function EntriesTab({
       user_id: uid,
       team_id: team,
       faction,
-      detachment,
+      detachment: detachments[0] ?? null,
+      detachments,
       army_list: list.trim() || null,
     };
     const { error } = myEntry
@@ -493,7 +496,7 @@ function EntriesTab({
       <Text style={styles.text}>{entryName(e)}</Text>
       <Muted>
         {getFaction(e.faction)?.name ?? 'Sin facción'}
-        {e.detachment ? ` · ${e.detachment}` : ''}
+        {e.detachments?.length ? ` · ${e.detachments.join(', ')}` : e.detachment ? ` · ${e.detachment}` : ''}
       </Muted>
     </View>
   );
@@ -519,18 +522,19 @@ function EntriesTab({
               {!teamId && <Input placeholder="…o crea un equipo nuevo" value={newTeam} onChangeText={setNewTeam} />}
             </>
           )}
-          <Picker label="Facción" value={faction} options={factionOptions} onChange={(v) => { setFaction(v); setDetachment(null); }} />
-          {f && (
-            <Picker
-              label="Destacamento"
-              value={detachment}
-              options={f.detachments.map((d) => ({ value: d, label: d }))}
-              onChange={setDetachment}
-            />
-          )}
+          <Picker
+            label="Facción"
+            value={faction}
+            options={factionOptions}
+            onChange={(v) => {
+              setFaction(v);
+              setDetachments([]);
+            }}
+          />
+          <DetachmentSelector factionId={faction} pointsLimit={t.points_limit} value={detachments} onChange={setDetachments} />
           <Label>Lista</Label>
           <Input multiline style={{ minHeight: 80, textAlignVertical: 'top' }} value={list} onChangeText={setList} />
-          <Button title={myEntry ? 'Guardar cambios' : 'Inscribirme'} onPress={register} disabled={!faction} />
+          <Button title={myEntry ? 'Guardar cambios' : 'Inscribirme'} onPress={register} disabled={!faction || detachments.length === 0} />
           {myEntry && <Button variant="secondary" title="Retirar inscripción" onPress={leave} />}
         </Card>
       )}

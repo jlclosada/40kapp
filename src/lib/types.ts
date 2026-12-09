@@ -32,6 +32,7 @@ export interface MatchPlayer {
   guest_name: string | null;
   faction: string;
   detachment: string | null;
+  detachments: string[];
   army_list: string | null;
   force_disposition: string | null;
   primary_mission: string | null;

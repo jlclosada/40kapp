@@ -32,6 +32,7 @@ export interface Entry {
   team_id: string | null;
   faction: string | null;
   detachment: string | null;
+  detachments: string[];
   army_list: string | null;
   dropped: boolean;
   profile?: Pick<Profile, 'username' | 'display_name'> | null;

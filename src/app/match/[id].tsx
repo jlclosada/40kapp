@@ -3,7 +3,8 @@ import { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, Text, View } from 'react-native';
 import { Button, Card, Chip, colors, Label, Muted, Picker, Screen, Stepper, styles } from '@/components/ui';
 import { getFaction } from '@/data/factions';
-import { BATTLE_ROUNDS, getDisposition, SECONDARIES } from '@/data/missions';
+import { DispositionBadge } from '@/components/army';
+import { BATTLE_ROUNDS, SECONDARIES, type ForceDisposition } from '@/data/missions';
 import { CAPS, computeScore, resultFor, type ScoreBreakdown } from '@/lib/scoring';
 import { supabase } from '@/lib/supabase';
 import { playerName, type Match, type MatchPlayer, type RoundScore, type SecondaryScore } from '@/lib/types';
@@ -197,10 +198,11 @@ export default function MatchScreen() {
                 {p.role ? ` (${p.role === 'attacker' ? 'Atacante' : 'Defensor'})` : ''}
                 {p.first_turn ? ' · 1er turno' : ''}
               </Text>
-              <Muted>
-                {p.detachment ?? 'Sin destacamento'} · {getDisposition(p.force_disposition)?.name ?? '—'} ·{' '}
-                {p.primary_mission ?? 'Principal sin elegir'}
-              </Muted>
+              <Muted>{p.detachments?.length ? p.detachments.join(', ') : (p.detachment ?? 'Sin destacamento')}</Muted>
+              <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', marginTop: 4 }}>
+                {p.force_disposition && <DispositionBadge id={p.force_disposition as ForceDisposition} selected />}
+                <Text style={styles.text}>{p.primary_mission ?? 'Principal sin elegir'}</Text>
+              </View>
               <Muted>
                 Secundarias: {p.secondary_mode === 'fixed' ? `Fijas (${p.fixed_secondaries.join(', ')})` : p.secondary_mode === 'tactical' ? 'Tácticas' : '—'}
               </Muted>

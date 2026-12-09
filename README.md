@@ -7,10 +7,12 @@ Stack: **Expo (React Native) + Expo Router + Supabase** (Postgres, autenticació
 ## Qué hace ya (MVP)
 
 - Registro e inicio de sesión con email, con perfil de usuario.
-- **Partida 1 vs 1**:
-  - Las 28 facciones con sus destacamentos y la lista de ejército pegada como texto.
-  - *Force Disposition* y misión principal, despliegue, *Twist*, layout de escenografía, atacante/defensor y primer turno.
-  - Secundarias fijas (2 cartas) o tácticas, con registro de descartes.
+- **Partida 1 vs 1**, creada en 5 pasos:
+  1. Jugadores: tamaño de partida y rival.
+  2. Ejércitos: facción y destacamentos de cada jugador, con el límite de Detachment Points (2 en Incursion, 3 en Strike Force), y la lista.
+  3. Disposición: cada jugador elige, a la vista, una Force Disposition de las que dan sus destacamentos (se elige sola si solo hay una).
+  4. Misión y layout: la misión principal de cada uno sale sola de la matriz de dispositions; se elige el layout A/B/C recomendado para esa pareja, el despliegue (o se roba al azar) y el Twist opcional.
+  5. Preparación: atacante, primer turno, secundarias fijas o tácticas y Battle Ready.
   - Puntuación ronda a ronda (5 rondas) con los límites del mazo: principal 15 por ronda y 45 en total, secundaria 15 por ronda y 45 en total, 20 por carta fija, Battle Ready +10, máximo 100.
   - El rival puede ser un usuario registrado (cuenta en sus estadísticas) o un invitado.
 - **Mi perfil**: partidas, V/D/E, % de victorias, PV medios y desglose por facción.
@@ -26,7 +28,7 @@ Stack: **Expo (React Native) + Expo Router + Supabase** (Postgres, autenticació
 ## Puesta en marcha
 
 1. **Supabase**: crea un proyecto gratuito en [supabase.com](https://supabase.com). En *SQL Editor* ejecuta `supabase/migrations/20261209000000_init.sql`, o usa la CLI con `supabase db push`.
-   Ejecuta también `20261209100000_tournaments.sql` (en orden).
+   Ejecuta después el resto de ficheros de esa carpeta, en orden.
 2. **Variables**: copia `.env.example` a `.env` y pon la URL y la *anon key* (Project Settings → API).
 3. **Instala y arranca** (Node 22 o superior, ver `.nvmrc`):
    ```bash
@@ -46,8 +48,8 @@ npm test            # tests de puntuación y emparejamientos suizos
 
 ## Datos de juego
 
-- `src/data/factions.ts`: facciones y destacamentos, sacados de los Faction Packs de 11ª (junio 2026).
-- `src/data/missions.ts`: Force Dispositions, misiones principales, despliegues, twists y secundarias del mazo **Chapter Approved 2026-27**.
+- `src/data/factions.ts`: facciones y destacamentos con su coste en DP y sus Force Dispositions (fuente: Wahapedia 11ª ed.).
+- `src/data/missions.ts`: Force Dispositions, matriz de misiones principales, despliegues, twists y secundarias del mazo **Chapter Approved 2026-27**.
 - `src/lib/scoring.ts`: límites de puntuación y cálculo del total.
 - `src/lib/swiss.ts`: emparejamientos suizos y clasificación.
 

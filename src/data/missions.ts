@@ -11,40 +11,92 @@ export type ForceDisposition =
 export interface DispositionInfo {
   id: ForceDisposition;
   name: string;
-  /** Las 5 misiones principales de la carta de esta disposición. */
-  primaries: string[];
+  /** Color de la app para identificar la disposición (no es el color oficial de las cartas). */
+  color: string;
+  /** Misión principal según la disposición rival (la que aparece en tu carta bajo su símbolo). */
+  primaryVs: Record<ForceDisposition, string>;
 }
 
-// La misión principal sale del cruce de las dos disposiciones: es la que aparece
-// en tu carta bajo el símbolo de la disposición rival. Como la app no reproduce
-// las cartas, cada jugador elige su principal entre las 5 de su disposición.
+// Matriz del mazo Chapter Approved 2026-27 (filas: tu disposición; columnas: la del rival).
+// Fuente: https://gdmissions.app/11th/matrix
 export const DISPOSITIONS: DispositionInfo[] = [
   {
     id: 'take-and-hold',
     name: 'Take and Hold',
-    primaries: ['Battlefield Dominance', 'Immovable Object', 'Determined Acquisition', 'Purge and Secure', 'Inescapable Dominion'],
-  },
-  {
-    id: 'disruption',
-    name: 'Disruption',
-    primaries: ['Death Trap', 'Delaying Action', 'Outmanoeuvre', 'Smoke and Mirrors', 'Locate and Deny'],
+    color: '#3b82f6',
+    primaryVs: {
+      'take-and-hold': 'Battlefield Dominance',
+      'purge-the-foe': 'Immovable Object',
+      disruption: 'Determined Acquisition',
+      reconnaissance: 'Purge and Secure',
+      'priority-assets': 'Inescapable Dominion',
+    },
   },
   {
     id: 'purge-the-foe',
     name: 'Purge the Foe',
-    primaries: ['Unstoppable Force', 'Meatgrinder', 'Punishment', 'Consecrate', "Destroyer's Wrath"],
+    color: '#dc2626',
+    primaryVs: {
+      'take-and-hold': 'Unstoppable Force',
+      'purge-the-foe': 'Meatgrinder',
+      disruption: 'Punishment',
+      reconnaissance: 'Consecrate',
+      'priority-assets': "Destroyer's Wrath",
+    },
+  },
+  {
+    id: 'disruption',
+    name: 'Disruption',
+    color: '#9333ea',
+    primaryVs: {
+      'take-and-hold': 'Death Trap',
+      'purge-the-foe': 'Delaying Action',
+      disruption: 'Outmanoeuvre',
+      reconnaissance: 'Smoke and Mirrors',
+      'priority-assets': 'Locate and Deny',
+    },
   },
   {
     id: 'reconnaissance',
     name: 'Reconnaissance',
-    primaries: ['Reconnaissance Sweep', 'Triangulation', 'Surveil the Foe', 'Gather Intel', 'Search and Scour'],
+    color: '#16a34a',
+    primaryVs: {
+      'take-and-hold': 'Reconnaissance Sweep',
+      'purge-the-foe': 'Triangulation',
+      disruption: 'Surveil the Foe',
+      reconnaissance: 'Gather Intel',
+      'priority-assets': 'Search and Scour',
+    },
   },
   {
     id: 'priority-assets',
     name: 'Priority Assets',
-    primaries: ['Secure Asset', 'Vital Link', 'Extract Relic', 'Vanguard Operation', 'Sabotage'],
+    color: '#eab308',
+    primaryVs: {
+      'take-and-hold': 'Secure Asset',
+      'purge-the-foe': 'Vital Link',
+      disruption: 'Extract Relic',
+      reconnaissance: 'Vanguard Operation',
+      'priority-assets': 'Sabotage',
+    },
   },
 ];
+
+/** Misión principal de un jugador según su disposición y la del rival. */
+export function primaryFor(mine: ForceDisposition, theirs: ForceDisposition): string {
+  return DISPOSITIONS.find((d) => d.id === mine)!.primaryVs[theirs];
+}
+
+/**
+ * La app de GW recomienda 3 layouts de escenografía (A, B, C) para cada pareja de dispositions.
+ * El orden de la pareja no importa.
+ */
+export const LAYOUT_OPTIONS = ['A', 'B', 'C'] as const;
+
+export function layoutLabel(a: ForceDisposition, b: ForceDisposition, option: string): string {
+  const [x, y] = [getDisposition(a)!.name, getDisposition(b)!.name].sort();
+  return x === y ? `${x} (espejo) · Layout ${option}` : `${x} vs ${y} · Layout ${option}`;
+}
 
 export const DEPLOYMENTS = [
   'Tipping Point',
