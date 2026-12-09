@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Modal, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BoardMap } from '@/components/board-map';
 import { Button, colors, Muted, styles } from '@/components/ui';
 import { findLayout, type LayoutData } from '@/data/layouts';
@@ -29,9 +29,10 @@ export function LayoutFullscreen({
   onChoose?: () => void;
 }) {
   const { width } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
-      <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
+      <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: insets.top, paddingBottom: insets.bottom }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 12 }}>
           <Text style={[styles.text, { fontWeight: '700', fontSize: 17, flex: 1 }]}>{title}</Text>
           <Pressable onPress={onClose} hitSlop={12}>
@@ -53,7 +54,7 @@ export function LayoutFullscreen({
           </Muted>
           {onChoose && <Button title="Elegir este layout" onPress={onChoose} />}
         </View>
-      </SafeAreaView>
+      </View>
     </Modal>
   );
 }
@@ -71,10 +72,11 @@ function LayoutThumb({
   onPress: () => void;
   onExpand: () => void;
 }) {
-  const { width } = useWindowDimensions();
-  const mapWidth = width - 32 - (selected ? 6 : 2);
+  // Ancho real disponible dentro de la tarjeta (depende de dónde se use).
+  const [mapWidth, setMapWidth] = useState(0);
   return (
     <View
+      onLayout={(e) => setMapWidth(e.nativeEvent.layout.width - (selected ? 6 : 2))}
       style={{
         borderRadius: 12,
         borderWidth: selected ? 3 : 1,
@@ -85,7 +87,12 @@ function LayoutThumb({
       }}
     >
       <Pressable onPress={onPress} accessibilityLabel={`Elegir ${label}`}>
-        {layout ? <BoardMap layout={layout} width={mapWidth} showMeasures={false} /> : <MissingLayout height={(mapWidth * 44) / 60} />}
+        {mapWidth > 0 &&
+          (layout ? (
+            <BoardMap layout={layout} width={mapWidth} showMeasures={false} />
+          ) : (
+            <MissingLayout height={(mapWidth * 44) / 60} />
+          ))}
       </Pressable>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 10 }}>
         <Text style={[styles.text, { fontWeight: '700', color: selected ? colors.accent : colors.text }]}>
