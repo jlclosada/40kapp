@@ -53,6 +53,8 @@ export interface RoundScore {
   round: number;
   primary_vp: number;
   cp_spent: number;
+  /** Condiciones de la primaria marcadas en la ronda. */
+  primary_detail?: Record<string, number> | null;
 }
 
 export interface SecondaryScore {
@@ -62,6 +64,8 @@ export interface SecondaryScore {
   card: string;
   vp: number;
   outcome: 'active' | 'scored' | 'discarded';
+  /** Condiciones de la carta marcadas. */
+  detail?: Record<string, number> | null;
 }
 
 export function playerName(p: Pick<MatchPlayer, 'guest_name' | 'profile'>): string {

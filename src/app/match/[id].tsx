@@ -1,11 +1,12 @@
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, Text, View } from 'react-native';
-import { Button, Card, Chip, colors, Label, Muted, Picker, Screen, Stepper, styles } from '@/components/ui';
+import { Button, Card, Chip, colors, Label, Muted, Screen, Stepper, styles } from '@/components/ui';
 import { getFaction } from '@/data/factions';
 import { DispositionBadge } from '@/components/army';
 import { LayoutViewer } from '@/components/layout-viewer';
-import { MissionInfoButton } from '@/components/mission-info';
+import { MissionInfoButton, RuleChecklist } from '@/components/mission-info';
+import { primaryCard, secondaryCard, vpFromDetail, type RuleDetail } from '@/data/mission-cards';
 import { BATTLE_ROUNDS, SECONDARIES, type ForceDisposition, type LayoutOption } from '@/data/missions';
 import { CAPS, computeScore, resultFor, type ScoreBreakdown } from '@/lib/scoring';
 import { supabase } from '@/lib/supabase';
@@ -71,30 +72,23 @@ export default function MatchScreen() {
 
   const finished = match.status === 'finished';
 
-  async function setPrimary(p: MatchPlayer, vp: number) {
+  async function setPrimary(p: MatchPlayer, vp: number, detail?: RuleDetail) {
+    vp = Math.min(vp, CAPS.primaryPerRound);
+    const primary_detail = detail ?? null;
     const existing = rounds.find((r) => r.match_player_id === p.id && r.round === round);
     const optimistic: RoundScore = existing
-      ? { ...existing, primary_vp: vp }
-      : { id: `tmp-${p.id}-${round}`, match_player_id: p.id, round, primary_vp: vp, cp_spent: 0 };
+      ? { ...existing, primary_vp: vp, primary_detail }
+      : { id: `tmp-${p.id}-${round}`, match_player_id: p.id, round, primary_vp: vp, cp_spent: 0, primary_detail };
     setRounds((rs) => [...rs.filter((r) => r !== existing), optimistic]);
     const { data, error } = await supabase
       .from('round_scores')
-      .upsert({ match_player_id: p.id, round, primary_vp: vp }, { onConflict: 'match_player_id,round' })
+      .upsert({ match_player_id: p.id, round, primary_vp: vp, primary_detail }, { onConflict: 'match_player_id,round' })
       .select()
       .single();
     if (error) Alert.alert('Error', error.message);
     else setRounds((rs) => [...rs.filter((r) => !(r.match_player_id === p.id && r.round === round)), data as RoundScore]);
   }
 
-  async function addSecondary(p: MatchPlayer, card: string, outcome: 'scored' | 'discarded') {
-    const { data, error } = await supabase
-      .from('secondary_scores')
-      .insert({ match_player_id: p.id, round, card, vp: 0, outcome })
-      .select()
-      .single();
-    if (error) return Alert.alert('Error', error.message);
-    setSecondaries((ss) => [...ss, data as SecondaryScore]);
-  }
 
   const hand = (p: MatchPlayer) => secondaries.filter((s) => s.match_player_id === p.id && s.outcome === 'active');
 
@@ -126,16 +120,36 @@ export default function MatchScreen() {
     await supabase.from('secondary_scores').update(patch).eq('id', s.id);
   }
 
-  async function setSecondaryVp(s: SecondaryScore, vp: number) {
-    setSecondaries((ss) => ss.map((x) => (x.id === s.id ? { ...x, vp } : x)));
-    const { error } = await supabase.from('secondary_scores').update({ vp }).eq('id', s.id);
+  async function setSecondaryVp(s: SecondaryScore, vp: number, detail?: RuleDetail) {
+    const patch = detail ? { vp, detail } : { vp };
+    setSecondaries((ss) => ss.map((x) => (x.id === s.id ? { ...x, ...patch } : x)));
+    const { error } = await supabase.from('secondary_scores').update(patch).eq('id', s.id);
     if (error) Alert.alert('Error', error.message);
   }
 
-  async function removeSecondary(s: SecondaryScore) {
-    setSecondaries((ss) => ss.filter((x) => x.id !== s.id));
-    await supabase.from('secondary_scores').delete().eq('id', s.id);
+  /** Marca condiciones de una carta en mano: los PV se calculan solos. */
+  function setCardDetail(s: SecondaryScore, detail: RuleDetail, mode: 'fixed' | 'tactical') {
+    const card = secondaryCard(s.card);
+    if (!card) return;
+    setSecondaryVp(s, vpFromDetail(card, detail, round, mode), detail);
   }
+
+  /** Secundarias fijas: una fila por carta y ronda, creada al marcar la primera condición. */
+  async function setFixedDetail(p: MatchPlayer, cardName: string, detail: RuleDetail) {
+    const card = secondaryCard(cardName);
+    if (!card) return;
+    const vp = vpFromDetail(card, detail, round, 'fixed');
+    const existing = secondaries.find((s) => s.match_player_id === p.id && s.round === round && s.card === cardName);
+    if (existing) return setSecondaryVp(existing, vp, detail);
+    const { data, error } = await supabase
+      .from('secondary_scores')
+      .insert({ match_player_id: p.id, round, card: cardName, vp, outcome: 'scored', detail })
+      .select()
+      .single();
+    if (error) return Alert.alert('Error', error.message);
+    setSecondaries((ss) => [...ss, data as SecondaryScore]);
+  }
+
 
   async function goToRound(n: number) {
     setRound(n);
@@ -273,7 +287,11 @@ export default function MatchScreen() {
         </View>
 
         {players.map((p) => {
-          const primary = rounds.find((r) => r.match_player_id === p.id && r.round === round)?.primary_vp ?? 0;
+          const primaryRow = rounds.find((r) => r.match_player_id === p.id && r.round === round);
+          const primary = primaryRow?.primary_vp ?? 0;
+          const pCard = primaryCard(p.primary_mission);
+          // Partidas antiguas con PV puestos a mano se siguen editando con el contador.
+          const useChecklist = !!pCard && (!!primaryRow?.primary_detail || primary === 0);
           const mySecs = secondaries.filter((s) => s.match_player_id === p.id && s.round === round);
           const roundScore = scores[p.id]?.rounds.find((r) => r.round === round);
           return (
@@ -281,39 +299,62 @@ export default function MatchScreen() {
               <Text style={[styles.text, { fontWeight: '700', marginBottom: 8 }]}>
                 {playerName(p)} · ronda {round}: {(roundScore?.primary ?? 0) + (roundScore?.secondary ?? 0)} PV
               </Text>
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
-                  <Text style={styles.text} numberOfLines={1}>Principal{p.primary_mission ? ` · ${p.primary_mission}` : ''}</Text>
+                  <Text style={[styles.text, { flexShrink: 1 }]} numberOfLines={1}>
+                    Principal{p.primary_mission ? ` · ${p.primary_mission}` : ''}
+                  </Text>
                   <MissionInfoButton name={p.primary_mission} kind="primary" />
                 </View>
-                {finished ? (
-                  <Text style={styles.text}>{primary}</Text>
+                {finished || useChecklist ? (
+                  <Text style={[styles.text, { color: colors.accent, fontWeight: '700' }]}>{primary} PV</Text>
                 ) : (
                   <Stepper value={primary} max={CAPS.primaryPerRound} onChange={(v) => setPrimary(p, v)} />
                 )}
               </View>
+              {useChecklist && pCard && (
+                <View style={{ marginBottom: 12 }}>
+                  <RuleChecklist
+                    card={pCard}
+                    round={round}
+                    detail={primaryRow?.primary_detail ?? {}}
+                    disabled={finished}
+                    onChange={(d) => setPrimary(p, vpFromDetail(pCard, d, round), d)}
+                  />
+                  {vpFromDetail(pCard, primaryRow?.primary_detail, round) > CAPS.primaryPerRound && (
+                    <Muted>Tope de {CAPS.primaryPerRound} PV de primaria por ronda.</Muted>
+                  )}
+                </View>
+              )}
 
               <Label>Secundarias</Label>
               {p.secondary_mode === 'fixed' ? (
                 <>
-                  {mySecs.map((s) => (
-                    <View key={s.id} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
-                      <Pressable onLongPress={() => !finished && removeSecondary(s)} style={{ flex: 1, flexDirection: 'row', alignItems: 'center' }}>
-                        <Text style={styles.text}>{s.card}</Text>
-                        <MissionInfoButton name={s.card} kind="secondary" />
-                      </Pressable>
-                      {finished ? <Text style={styles.text}>{s.vp}</Text> : <Stepper value={s.vp} onChange={(v) => setSecondaryVp(s, v)} />}
-                    </View>
-                  ))}
-                  {!finished && (
-                    <Picker
-                      label="Puntuar secundaria fija"
-                      placeholder="Añadir carta puntuada…"
-                      value={null}
-                      options={p.fixed_secondaries.map((c) => ({ value: c, label: c }))}
-                      onChange={(c) => addSecondary(p, c, 'scored')}
-                    />
-                  )}
+                  {p.fixed_secondaries.map((cardName) => {
+                    const card = secondaryCard(cardName);
+                    const s = mySecs.find((x) => x.card === cardName);
+                    return (
+                      <View key={cardName} style={[styles.card, { padding: 10, marginBottom: 8 }]}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
+                            <Text style={[styles.text, { fontWeight: '700', flexShrink: 1 }]}>{cardName}</Text>
+                            <MissionInfoButton name={cardName} kind="secondary" />
+                          </View>
+                          <Text style={[styles.text, { color: colors.accent, fontWeight: '700' }]}>{s?.vp ?? 0} PV</Text>
+                        </View>
+                        {card && (
+                          <RuleChecklist
+                            card={card}
+                            round={round}
+                            mode="fixed"
+                            detail={s?.detail ?? {}}
+                            disabled={finished}
+                            onChange={(d) => setFixedDetail(p, cardName, d)}
+                          />
+                        )}
+                      </View>
+                    );
+                  })}
                 </>
               ) : (
                 <>
@@ -325,8 +366,22 @@ export default function MatchScreen() {
                           <Text style={[styles.text, { fontWeight: '700', flexShrink: 1 }]}>{s.card}</Text>
                           <MissionInfoButton name={s.card} kind="secondary" />
                         </View>
-                        {!finished && <Stepper value={s.vp} onChange={(v) => setSecondaryVp(s, v)} />}
+                        <Text style={[styles.text, { color: colors.accent, fontWeight: '700' }]}>{s.vp} PV</Text>
                       </View>
+                      {secondaryCard(s.card) ? (
+                        <View style={{ marginTop: 6 }}>
+                          <RuleChecklist
+                            card={secondaryCard(s.card)!}
+                            round={round}
+                            mode="tactical"
+                            detail={s.detail ?? {}}
+                            disabled={finished}
+                            onChange={(d) => setCardDetail(s, d, 'tactical')}
+                          />
+                        </View>
+                      ) : (
+                        !finished && <Stepper value={s.vp} onChange={(v) => setSecondaryVp(s, v)} />
+                      )}
                       {!finished && (
                         <View style={{ flexDirection: 'row', gap: 8, marginTop: 6 }}>
                           <View style={{ flex: 1 }}>
@@ -339,6 +394,9 @@ export default function MatchScreen() {
                       )}
                     </View>
                   ))}
+                  {!finished && hand(p).length > 0 && (
+                    <Muted>Si no consigues una carta, déjala en la mano: se mantiene para la siguiente ronda.</Muted>
+                  )}
                   {!finished && hand(p).length < 2 && (
                     <Button variant="secondary" title={`🂠 Robar ${2 - hand(p).length} carta${hand(p).length === 1 ? '' : 's'}`} onPress={() => drawCards(p)} />
                   )}

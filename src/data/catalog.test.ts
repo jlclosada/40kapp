@@ -45,3 +45,26 @@ test('todas las primarias de la matriz y todas las secundarias tienen ficha', as
   for (const name of FIXED_ELIGIBLE) assert.equal(SECONDARY_CARDS[name].fixed, true);
   assert.equal(Object.keys(SECONDARY_CARDS).length, SECONDARIES.length);
 });
+
+test('los PV se suman solos a partir de las condiciones marcadas', async () => {
+  const { PRIMARY_CARDS, SECONDARY_CARDS, vpFromDetail, allowedMax, rulesFor } = await import('./mission-cards.ts');
+  const bd = PRIMARY_CARDS['Battlefield Dominance'];
+  // En R1 solo vale la primera condición
+  assert.deepEqual(rulesFor(bd, 1).map((x) => x.index), [0]);
+  assert.equal(vpFromDetail(bd, { 0: 1, 1: 3 }, 1), 2);
+  assert.equal(vpFromDetail(bd, { 1: 3, 2: 2 }, 3), 13);
+  // Fin de la batalla solo en R5
+  const id = PRIMARY_CARDS['Inescapable Dominion'];
+  assert.equal(vpFromDetail(id, { 3: 1 }, 4), 0);
+  assert.equal(vpFromDetail(id, { 3: 1 }, 5), 5);
+  // Alternativas: solo una por turno
+  assert.equal(allowedMax(id, 2, { 1: 1 }), 0);
+  const rs = PRIMARY_CARDS['Reconnaissance Sweep'];
+  assert.equal(allowedMax(rs, 1, { 0: 1 }), 1); // final de cualquier turno: una en cada turno
+  // Secundarias: modo y máximo de la carta
+  const bid = SECONDARY_CARDS['Bring It Down'];
+  assert.equal(vpFromDetail(bid, { 0: 2 }, 2, 'fixed'), 5);
+  assert.equal(vpFromDetail(bid, { 0: 2 }, 2, 'tactical'), 0);
+  assert.equal(vpFromDetail(bid, { 1: 1 }, 2, 'tactical'), 5);
+  assert.equal(vpFromDetail(SECONDARY_CARDS['Defend Stronghold'], { 0: 1, 1: 1 }, 1, 'tactical'), 0);
+});
