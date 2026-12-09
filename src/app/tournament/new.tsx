@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Alert, ScrollView } from 'react-native';
-import { Button, Card, ChipGroup, Input, Label, Screen } from '@/components/ui';
+import { Button, Card, ChipGroup, Input, Label, Muted, Screen } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import { supabase } from '@/lib/supabase';
 import type { TournamentFormat } from '@/lib/tournaments';
@@ -16,6 +16,11 @@ export default function NewTournament() {
   const [date, setDate] = useState('');
   const [location, setLocation] = useState('');
   const [saving, setSaving] = useState(false);
+  const [isAdmin, setIsAdmin] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    supabase.rpc('is_app_admin').then(({ data }) => setIsAdmin(data === true));
+  }, []);
 
   async function create() {
     if (!session || !format) return;
@@ -37,6 +42,16 @@ export default function NewTournament() {
     setSaving(false);
     if (error || !data) return Alert.alert('Error', error?.message ?? 'No se pudo crear');
     router.replace({ pathname: '/tournament/[id]', params: { id: data.id } });
+  }
+
+  if (isAdmin === false) {
+    return (
+      <Screen>
+        <Card style={{ margin: 16 }}>
+          <Muted>Solo un administrador de la app puede crear torneos.</Muted>
+        </Card>
+      </Screen>
+    );
   }
 
   return (

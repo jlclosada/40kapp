@@ -581,6 +581,7 @@ interface RosterSlot {
   userId: string | null;
   name: string;
   faction: string | null;
+  detachments: string[];
 }
 
 /** El capitán apunta a todos los jugadores de su equipo, cada uno con una facción distinta. */
@@ -602,6 +603,8 @@ function TeamRosterEditor({
   const size = t.team_size ?? 5;
   const [teamName, setTeamName] = useState(team?.name ?? '');
   const [saving, setSaving] = useState(false);
+  // Si el equipo se creó pero falló algo después, se reutiliza al reintentar (no se duplica).
+  const [createdTeamId, setCreatedTeamId] = useState<string | undefined>();
   const [slots, setSlots] = useState<RosterSlot[]>(() => {
     const members = team ? entries.filter((e) => e.team_id === team.id) : [];
     members.sort((a, b) => (a.user_id === uid ? -1 : b.user_id === uid ? 1 : 0));
@@ -610,9 +613,10 @@ function TeamRosterEditor({
       userId: e.user_id,
       name: e.user_id ? entryName(e) : (e.guest_name ?? ''),
       faction: e.faction,
+      detachments: e.detachments?.length ? e.detachments : e.detachment ? [e.detachment] : [],
     }));
-    if (!out.some((x) => x.userId === uid)) out.unshift({ userId: uid, name: 'Tú (capitán)', faction: null });
-    while (out.length < size) out.push({ userId: null, name: '', faction: null });
+    if (!out.some((x) => x.userId === uid)) out.unshift({ userId: uid, name: 'Tú (capitán)', faction: null, detachments: [] });
+    while (out.length < size) out.push({ userId: null, name: '', faction: null, detachments: [] });
     return out;
   });
 
@@ -624,11 +628,13 @@ function TeamRosterEditor({
     if (!team && teamName.trim().length < 2) return Alert.alert('Equipo', 'Ponle nombre al equipo.');
     const missing = filled.find((x) => !x.faction);
     if (missing) return Alert.alert('Facción', `Falta la facción de ${missing.name.trim() || 'un jugador'}.`);
+    const noDet = filled.find((x) => x.detachments.length === 0);
+    if (noDet) return Alert.alert('Destacamento', `Falta el destacamento de ${noDet.userId === uid ? 'tu ejército' : noDet.name.trim()}.`);
     const factions = filled.map((x) => x.faction);
     if (new Set(factions).size !== factions.length) return Alert.alert('Facción', 'En un equipo no se puede repetir facción.');
     setSaving(true);
     try {
-      let teamId = team?.id;
+      let teamId = team?.id ?? createdTeamId;
       if (!teamId) {
         const { data, error } = await supabase
           .from('tournament_teams')
@@ -637,6 +643,7 @@ function TeamRosterEditor({
           .single();
         if (error || !data) throw error ?? new Error('No se pudo crear el equipo');
         teamId = data.id as string;
+        setCreatedTeamId(teamId);
       } else if (teamName.trim() && teamName.trim() !== team?.name) {
         await supabase.from('tournament_teams').update({ name: teamName.trim() }).eq('id', teamId);
       }
@@ -650,6 +657,7 @@ function TeamRosterEditor({
       }
       // Primero se liberan las facciones que cambian, para poder intercambiarlas sin chocar.
       const changed = filled.filter((x) => x.entryId && before.get(x.entryId)?.faction !== x.faction);
+      const det = (x: RosterSlot) => ({ detachments: x.detachments, detachment: x.detachments[0] ?? null });
       for (const x of changed) {
         const { error } = await supabase.from('tournament_entries').update({ faction: null }).eq('id', x.entryId!);
         if (error) throw error;
@@ -657,22 +665,22 @@ function TeamRosterEditor({
       for (const x of filled) {
         const guest_name = x.userId ? null : x.name.trim();
         if (x.entryId) {
-          const prev = before.get(x.entryId);
-          const factionChanged = prev?.faction !== x.faction;
           const { error } = await supabase
             .from('tournament_entries')
-            .update({ faction: x.faction, guest_name, ...(factionChanged ? { detachments: [], detachment: null } : {}) })
+            .update({ faction: x.faction, guest_name, ...det(x) })
             .eq('id', x.entryId);
           if (error) throw error;
         } else {
           const { error } = await supabase
             .from('tournament_entries')
-            .insert({ tournament_id: t.id, team_id: teamId, user_id: x.userId, guest_name, faction: x.faction, detachments: [] });
+            .insert({ tournament_id: t.id, team_id: teamId, user_id: x.userId, guest_name, faction: x.faction, ...det(x) });
           if (error) throw error;
         }
       }
       onSaved();
     } catch (e) {
+      const msg = String((e as { message?: string })?.message ?? e);
+      if (msg.includes('tournament_teams_unique_name')) return Alert.alert('Equipo', 'Ya hay un equipo con ese nombre en el torneo.');
       Alert.alert('Error', e instanceof Error ? e.message : String((e as { message?: string })?.message ?? e));
     } finally {
       setSaving(false);
@@ -685,7 +693,7 @@ function TeamRosterEditor({
       <Label>Nombre del equipo</Label>
       <Input value={teamName} onChangeText={setTeamName} placeholder="Nombre del equipo" />
       <Muted>
-        {filled.length}/{size} jugadores. Cada jugador lleva una facción distinta.
+        {filled.length}/{size} jugadores. Cada jugador lleva una facción distinta y su destacamento.
       </Muted>
       {slots.map((x, i) => {
         const taken = new Set(slots.filter((y, j) => j !== i && isFilled(y) && y.faction).map((y) => y.faction as string));
@@ -702,8 +710,16 @@ function TeamRosterEditor({
               placeholder="Elegir facción…"
               value={x.faction}
               options={factionOptions.filter((o) => !taken.has(o.value))}
-              onChange={(v) => update(i, { faction: v })}
+              onChange={(v) => update(i, { faction: v, detachments: [] })}
             />
+            {x.faction && (
+              <DetachmentSelector
+                factionId={x.faction}
+                pointsLimit={t.points_limit}
+                value={x.detachments}
+                onChange={(d) => update(i, { detachments: d })}
+              />
+            )}
           </View>
         );
       })}

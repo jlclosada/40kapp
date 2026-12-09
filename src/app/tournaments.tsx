@@ -14,11 +14,14 @@ const STATUS: Record<Tournament['status'], string> = {
 export default function Tournaments() {
   const [rows, setRows] = useState<Tournament[]>([]);
   const [loading, setLoading] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
     const { data } = await supabase.from('tournaments').select('*').order('created_at', { ascending: false }).limit(100);
     setRows((data as Tournament[]) ?? []);
+    const { data: admin } = await supabase.rpc('is_app_admin');
+    setIsAdmin(admin === true);
     setLoading(false);
   }, []);
 
@@ -35,7 +38,9 @@ export default function Tournaments() {
         data={rows}
         keyExtractor={(t) => t.id}
         refreshControl={<RefreshControl refreshing={loading} onRefresh={load} tintColor={colors.accent} />}
-        ListHeaderComponent={<Button title="Crear torneo" onPress={() => router.push('/tournament/new')} />}
+        ListHeaderComponent={
+          isAdmin ? <Button title="Crear torneo" onPress={() => router.push('/tournament/new')} /> : undefined
+        }
         ListEmptyComponent={!loading ? <Muted>No hay torneos todavía.</Muted> : undefined}
         renderItem={({ item }) => (
           <Link href={{ pathname: '/tournament/[id]', params: { id: item.id } }} asChild>
