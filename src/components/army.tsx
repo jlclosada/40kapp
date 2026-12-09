@@ -1,6 +1,5 @@
-import { useState } from 'react';
-import { Alert, Pressable, Text, View } from 'react-native';
-import { colors, Label, Muted, styles } from '@/components/ui';
+import { Pressable, Text, View } from 'react-native';
+import { colors, Picker } from '@/components/ui';
 import { detachmentPointBudget, detachmentsFor, getDetachment } from '@/data/factions';
 import { getDisposition, type ForceDisposition } from '@/data/missions';
 
@@ -41,6 +40,10 @@ export function DispositionDots({ ids }: { ids: ForceDisposition[] }) {
 }
 
 /** Selección múltiple de destacamentos con límite de Detachment Points. */
+/**
+ * Destacamentos en desplegables: uno obligatorio y, si quedan Detachment Points,
+ * otro desplegable para añadir más. Cada opción muestra su coste en DP.
+ */
 export function DetachmentSelector({
   factionId,
   pointsLimit,
@@ -52,78 +55,56 @@ export function DetachmentSelector({
   value: string[];
   onChange: (names: string[]) => void;
 }) {
+  if (!factionId) return null;
   const all = detachmentsFor(factionId);
   const budget = detachmentPointBudget(pointsLimit);
-  const used = value.reduce((s, n) => s + (getDetachment(factionId, n)?.dp ?? 0), 0);
-  // Una vez elegido, la lista se pliega para no ocupar pantalla; se despliega al tocar el resumen.
-  const [open, setOpen] = useState(false);
-  const expanded = open || value.length === 0;
+  const dpOf = (n: string) => getDetachment(factionId, n)?.dp ?? 0;
+  const used = value.reduce((s, n) => s + dpOf(n), 0);
+  const label = (d: { name: string; dp: number; dispositions: ForceDisposition[] }) =>
+    `${d.name} · ${d.dp} DP · ${d.dispositions.map((x) => getDisposition(x)?.name ?? x).join(' / ')}`;
+  /** Opciones para el hueco i: las que caben en el presupuesto sin contar lo que ya hay en ese hueco. */
+  const optionsFor = (i: number) => {
+    const others = value.filter((_, j) => j !== i);
+    const left = budget - others.reduce((s, n) => s + dpOf(n), 0);
+    return all.filter((d) => !others.includes(d.name) && d.dp <= left).map((d) => ({ value: d.name, label: label(d) }));
+  };
+  const addOptions = optionsFor(value.length);
 
-  function toggle(name: string, dp: number) {
-    if (value.includes(name)) return onChange(value.filter((x) => x !== name));
-    if (used + dp > budget) {
-      return Alert.alert('Detachment Points', `Este destacamento cuesta ${dp} DP y solo te quedan ${budget - used} de ${budget}.`);
-    }
-    onChange([...value, name]);
-    setOpen(false);
-  }
-
-  if (!factionId) return null;
-  if (!expanded) {
-    return (
-      <View style={{ marginBottom: 12 }}>
-        <Label>
-          Destacamentos · {used}/{budget} DP
-        </Label>
-        <Pressable
-          onPress={() => setOpen(true)}
-          style={[styles.row, { flexDirection: 'row', alignItems: 'center', backgroundColor: '#2a2410', borderRadius: 8, paddingHorizontal: 12 }]}
-          accessibilityLabel="Cambiar destacamentos"
-        >
-          <View style={{ flex: 1 }}>
-            {value.map((n) => (
-              <View key={n} style={{ flexDirection: 'row', alignItems: 'center' }}>
-                <Text style={{ color: colors.accent, fontSize: 15, flex: 1 }}>✓ {n}</Text>
-                <DispositionDots ids={getDetachment(factionId, n)?.dispositions ?? []} />
-              </View>
-            ))}
-          </View>
-          <Text style={{ color: colors.accent, marginLeft: 10 }}>{used < budget ? 'Añadir / cambiar' : 'Cambiar'}</Text>
-        </Pressable>
-      </View>
-    );
-  }
   return (
-    <View style={{ marginBottom: 12 }}>
-      <Label>
-        Destacamentos · {used}/{budget} DP
-      </Label>
-      {all.map((det) => {
-        const on = value.includes(det.name);
-        return (
-          <Pressable
-            key={det.name}
-            onPress={() => toggle(det.name, det.dp)}
-            style={[
-              styles.row,
-              { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-              on && { backgroundColor: '#2a2410' },
-            ]}
-          >
-            <Text style={{ color: on ? colors.accent : colors.text, fontSize: 15, flex: 1 }}>
-              {on ? '✓ ' : ''}
-              {det.name}
-            </Text>
-            <DispositionDots ids={det.dispositions} />
-            <Text style={{ color: colors.muted, width: 44, textAlign: 'right' }}>{det.dp} DP</Text>
-          </Pressable>
-        );
-      })}
-      <Muted>Los puntos de color indican las Force Dispositions que concede cada destacamento.</Muted>
-      {value.length > 0 && (
-        <Pressable onPress={() => setOpen(false)} style={{ paddingVertical: 8 }}>
-          <Text style={{ color: colors.accent }}>Listo</Text>
-        </Pressable>
+    <View>
+      {value.map((name, i) => (
+        <View key={`${name}-${i}`}>
+          <Picker
+            label={i === 0 ? `Destacamento · ${used}/${budget} DP` : `Destacamento ${i + 1}`}
+            value={name}
+            options={optionsFor(i)}
+            onChange={(v) => onChange(value.map((x, j) => (j === i ? v : x)))}
+          />
+          {i > 0 && (
+            <Pressable onPress={() => onChange(value.filter((_, j) => j !== i))} style={{ marginTop: -8, marginBottom: 10 }}>
+              <Text style={{ color: colors.danger, fontSize: 13 }}>Quitar este destacamento</Text>
+            </Pressable>
+          )}
+        </View>
+      ))}
+      {value.length === 0 ? (
+        <Picker
+          label={`Destacamento · 0/${budget} DP`}
+          placeholder="Elegir destacamento…"
+          value={null}
+          options={addOptions}
+          onChange={(v) => onChange([v])}
+        />
+      ) : (
+        addOptions.length > 0 && (
+          <Picker
+            label={`Otro destacamento (opcional, quedan ${budget - used} DP)`}
+            placeholder="Añadir destacamento…"
+            value={null}
+            options={addOptions}
+            onChange={(v) => onChange([...value, v])}
+          />
+        )
       )}
     </View>
   );

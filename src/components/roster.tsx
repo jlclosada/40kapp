@@ -1,6 +1,6 @@
 import { Pressable, Text, TextInput, View } from 'react-native';
 import { DetachmentSelector } from '@/components/army';
-import { colors, Label } from '@/components/ui';
+import { colors, Label, Picker } from '@/components/ui';
 import { ALLEGIANCE_LABEL, FACTIONS, getFaction, type Allegiance } from '@/data/factions';
 
 const ALLEGIANCES: Allegiance[] = ['imperium', 'chaos', 'xenos'];
@@ -150,9 +150,9 @@ export function PlayerSlotCard({
       </Pressable>
 
       {expanded && (
-        <View style={{ paddingHorizontal: 12, paddingBottom: 14, gap: 12, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 12 }}>
+        <View style={{ paddingHorizontal: 12, paddingBottom: 14, gap: 4, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 12 }}>
           {!fixedName && (
-            <View>
+            <View style={{ marginBottom: 12 }}>
               <Label>Nombre</Label>
               <TextInput
                 value={value.name}
@@ -171,32 +171,17 @@ export function PlayerSlotCard({
             </View>
           )}
 
-          <View>
-            <Label>Facción</Label>
-            {faction ? (
-              <Pressable
-                onPress={() => onChange({ faction: null, detachments: [] })}
-                style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  padding: 12,
-                  borderRadius: 10,
-                  backgroundColor: '#23262c',
-                  borderWidth: 1,
-                  borderColor: accent,
-                }}
-              >
-                <View>
-                  <Text style={{ color: colors.muted, fontSize: 11 }}>{ALLEGIANCE_LABEL[faction.allegiance].toUpperCase()}</Text>
-                  <Text style={{ color: colors.text, fontSize: 17, fontWeight: '700' }}>{faction.name}</Text>
-                </View>
-                <Text style={{ color: colors.accent }}>Cambiar</Text>
-              </Pressable>
-            ) : (
-              <FactionGrid value={value.faction} taken={taken} onChange={(id) => onChange({ faction: id, detachments: [] })} />
-            )}
-          </View>
+          <Picker
+            label="Facción"
+            placeholder="Elegir facción…"
+            value={value.faction}
+            options={FACTIONS.filter((f) => f.id === value.faction || !taken.has(f.id)).map((f) => ({
+              value: f.id,
+              label: f.name,
+              group: ALLEGIANCE_LABEL[f.allegiance],
+            }))}
+            onChange={(id) => onChange({ faction: id, detachments: [] })}
+          />
 
           {faction && (
             <DetachmentSelector
