@@ -34,13 +34,3 @@ test('dispositions come from chosen detachments', () => {
   assert.equal(detachmentPointBudget(1000), 2);
 });
 
-test('layout slugs: one per unordered pairing', async () => {
-  const { layoutSlug, layoutUrl } = await import('./missions.ts');
-  assert.equal(layoutSlug('disruption', 'take-and-hold'), 'dith');
-  assert.equal(layoutSlug('take-and-hold', 'disruption'), 'dith');
-  assert.equal(layoutSlug('priority-assets', 'purge-the-foe'), 'papf');
-  assert.equal(layoutUrl('reconnaissance', 'reconnaissance', 'B'), 'https://rapidingress.com/40k-layout-reference/rereb');
-  const ids = DISPOSITIONS.map((d) => d.id);
-  const slugs = new Set(ids.flatMap((a) => ids.map((b) => layoutSlug(a, b))));
-  assert.equal(slugs.size, 15);
-});

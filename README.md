@@ -11,7 +11,7 @@ Stack: **Expo (React Native) + Expo Router + Supabase** (Postgres, autenticació
   1. Jugadores: tamaño de partida y rival.
   2. Ejércitos: facción y destacamentos de cada jugador, con el límite de Detachment Points (2 en Incursion, 3 en Strike Force), y la lista.
   3. Disposición: cada jugador elige, a la vista, una Force Disposition de las que dan sus destacamentos (se elige sola si solo hay una).
-  4. Misión y layout: la misión principal de cada uno sale sola de la matriz de dispositions; se elige el layout A/B/C de ese cruce viendo el plano con medidas dentro de la app (servido por rapidingress.com, no se copia), el despliegue (o se roba al azar) y el Twist opcional.
+  4. Misión y layout: la misión principal de cada uno sale sola de la matriz de dispositions; se elige el layout A/B/C de ese cruce viendo el plano con medidas, dibujado por la propia app sin conexión (datos en `src/data/layouts.json`, transcritos del Event Companion oficial), el despliegue (o se roba al azar) y el Twist opcional.
   5. Preparación: atacante, primer turno, secundarias fijas o tácticas y Battle Ready.
   - Puntuación ronda a ronda (5 rondas) con los límites del mazo: principal 15 por ronda y 45 en total, secundaria 15 por ronda y 45 en total, 20 por carta fija, Battle Ready +10, máximo 100.
   - El rival puede ser un usuario registrado (cuenta en sus estadísticas) o un invitado.
