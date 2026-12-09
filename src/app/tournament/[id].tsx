@@ -206,8 +206,10 @@ export default function TournamentScreen() {
                           }
                           canPlay={
                             !!p.entry_b &&
-                            [entryById.get(p.entry_a ?? '')?.user_id, entryById.get(p.entry_b ?? '')?.user_id].includes(uid)
+                            (isOrganizer ||
+                              [entryById.get(p.entry_a ?? '')?.user_id, entryById.get(p.entry_b ?? '')?.user_id].includes(uid))
                           }
+                          matchId={data.matchByPairing[p.id]}
                           onReport={setReporting}
                         />
                       ),
@@ -245,6 +247,7 @@ function PairingRow({
   nameB,
   canReport,
   canPlay,
+  matchId,
   onReport,
 }: {
   pairing: Pairing;
@@ -252,10 +255,14 @@ function PairingRow({
   nameB: string;
   canReport: boolean;
   canPlay: boolean;
+  matchId?: string;
   onReport: (p: Pairing) => void;
 }) {
   const reported = p.vp_a !== null && p.vp_b !== null;
+  const bye = p.entry_b === null && p.team_b === null;
+  const open = () => openPairingMatch(p.id, matchId, canPlay);
   return (
+    <Pressable onPress={bye ? undefined : open} disabled={bye || (!matchId && !canPlay)}>
     <Card>
       <Muted>Mesa {p.table_number}</Muted>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -267,23 +274,27 @@ function PairingRow({
       </View>
       {(p.entry_b !== null || p.team_b !== null) && (
         <View style={{ flexDirection: 'row', gap: 8, marginTop: 6 }}>
-          {canPlay && !reported && (
+          {(matchId || canPlay) && (
             <View style={{ flex: 1 }}>
-              <Button
-                title="Jugar en la app"
-                onPress={() => router.push({ pathname: '/match/new', params: { pairingId: p.id } })}
-              />
+              <Button title={matchId ? 'Abrir partida' : 'Empezar partida'} onPress={open} />
             </View>
           )}
           {canReport && (
             <View style={{ flex: 1 }}>
-              <Button variant="secondary" title={reported ? 'Corregir' : 'Reportar'} onPress={() => onReport(p)} />
+              <Button variant="secondary" title={reported ? 'Corregir a mano' : 'Resultado a mano'} onPress={() => onReport(p)} />
             </View>
           )}
         </View>
       )}
     </Card>
+    </Pressable>
   );
+}
+
+/** Abre la partida de un emparejamiento, o la crea (con los datos de las inscripciones) si aún no existe. */
+function openPairingMatch(pairingId: string, matchId: string | undefined, canPlay: boolean) {
+  if (matchId) return router.push({ pathname: '/match/[id]', params: { id: matchId } });
+  if (canPlay) router.push({ pathname: '/match/new', params: { pairingId } });
 }
 
 function TeamPairingCard({
@@ -352,15 +363,26 @@ function TeamPairingCard({
         const ea = entryById.get(b.entry_a ?? '');
         const eb = entryById.get(b.entry_b ?? '');
         const mine = [ea?.user_id, eb?.user_id].includes(uid);
+        const matchId = data.matchByPairing[b.id];
+        const canPlay = mine || canManage;
         return (
-          <Pressable key={b.id} onPress={() => (mine || canManage) && onReport(b)} style={styles.row}>
-            <Text style={styles.text}>
-              {entryName(ea)} {b.vp_a !== null ? `${b.vp_a} – ${b.vp_b}` : 'vs'} {entryName(eb)}
-            </Text>
-            <Muted>
-              {getFaction(ea?.faction)?.name ?? '—'} vs {getFaction(eb?.faction)?.name ?? '—'}
-              {mine || canManage ? ' · toca para reportar' : ''}
-            </Muted>
+          <Pressable
+            key={b.id}
+            onPress={() => openPairingMatch(b.id, matchId, canPlay)}
+            onLongPress={() => canPlay && onReport(b)}
+            style={[styles.row, { flexDirection: 'row', alignItems: 'center' }]}
+          >
+            <View style={{ flex: 1 }}>
+              <Text style={styles.text}>
+                {entryName(ea)} {b.vp_a !== null ? `${b.vp_a} – ${b.vp_b}` : 'vs'} {entryName(eb)}
+              </Text>
+              <Muted>
+                {getFaction(ea?.faction)?.name ?? '—'} vs {getFaction(eb?.faction)?.name ?? '—'}
+              </Muted>
+            </View>
+            {(matchId || canPlay) && (
+              <Text style={{ color: colors.accent, marginLeft: 8 }}>{matchId ? 'Abrir ›' : 'Empezar ›'}</Text>
+            )}
           </Pressable>
         );
       })}

@@ -175,22 +175,31 @@ export default function NewMatch() {
         .from('tournament_entries')
         .select('*, profile:profiles(username)')
         .in('id', [p.entry_a, p.entry_b]);
-      const mine = es?.find((e) => e.user_id === session.user.id);
-      const theirs = es?.find((e) => e.user_id !== session.user.id);
-      const fromEntry = (e: typeof mine): PlayerForm | null =>
+      // Jugador 1 = el primero del emparejamiento, jugador 2 = el segundo (aunque cree la partida un admin).
+      const a = es?.find((e) => e.id === p.entry_a);
+      const b = es?.find((e) => e.id === p.entry_b);
+      const fromEntry = (e: typeof a): PlayerForm | null =>
         e
           ? withDetachments(
-              { ...emptyPlayer(), faction: e.faction, armyList: e.army_list ?? '' },
+              {
+                ...emptyPlayer(),
+                userId: e.user_id,
+                username: e.profile?.username ?? e.guest_name ?? '',
+                faction: e.faction,
+                armyList: e.army_list ?? '',
+              },
               e.detachments?.length ? e.detachments : e.detachment ? [e.detachment] : [],
             )
           : null;
-      const m = fromEntry(mine);
+      const m = fromEntry(a);
       if (m) setMe(m);
-      const t = fromEntry(theirs);
-      if (t && theirs) {
-        setOpp({ ...t, userId: theirs.user_id, username: theirs.profile?.username ?? theirs.guest_name ?? '' });
-        setLookup(theirs.user_id ? 'found' : 'guest');
+      const t = fromEntry(b);
+      if (t) {
+        setOpp(t);
+        setLookup(t.userId ? 'found' : 'guest');
       }
+      // Ejércitos ya rellenos desde la inscripción: se empieza en las misiones.
+      if (m?.faction && m.detachments.length && t?.faction && t.detachments.length) setStep(2);
       const pl = String(p.round?.tournament?.points_limit ?? '');
       if ((POINT_PRESETS as readonly string[]).includes(pl)) setPointsLimit(pl as (typeof POINT_PRESETS)[number]);
     })();
@@ -210,7 +219,8 @@ export default function NewMatch() {
   }
 
   const oppName = opp.username.trim() || 'Rival';
-  const names: [string, string] = ['Tú', oppName];
+  // En partidas de torneo los dos jugadores vienen de la inscripción (puede crearla un admin).
+  const names: [string, string] = [pairingId && me.username.trim() ? me.username.trim() : 'Tú', oppName];
   const players: [PlayerForm, (p: PlayerForm) => void, string][] = [
     [me, setMe, names[0]],
     [opp, setOpp, names[1]],
@@ -268,7 +278,7 @@ export default function NewMatch() {
     });
     const { error: pErr } = await supabase
       .from('match_players')
-      .insert([row(me, 1, session.user.id, primaryMe), row(opp, 2, opp.userId, primaryOpp)]);
+      .insert([row(me, 1, pairingId ? me.userId : session.user.id, primaryMe), row(opp, 2, opp.userId, primaryOpp)]);
     setSaving(false);
     if (pErr) return Alert.alert('Error', pErr.message);
     router.replace({ pathname: '/match/[id]', params: { id: match.id } });

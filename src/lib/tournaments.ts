@@ -67,6 +67,8 @@ export interface TournamentData {
   entries: Entry[];
   rounds: TRound[];
   pairings: Pairing[];
+  /** Partida de la app jugada en cada emparejamiento (pairing_id → match id). */
+  matchByPairing: Record<string, string>;
 }
 
 export async function loadTournament(id: string): Promise<TournamentData | null> {
@@ -84,12 +86,19 @@ export async function loadTournament(id: string): Promise<TournamentData | null>
   const pairings = roundIds.length
     ? await supabase.from('pairings').select('*').in('round_id', roundIds).order('table_number')
     : { data: [] };
+  const pairingIds = ((pairings.data as Pairing[]) ?? []).map((p) => p.id);
+  const matches = pairingIds.length
+    ? await supabase.from('matches').select('id, pairing_id, created_at').in('pairing_id', pairingIds).order('created_at')
+    : { data: [] };
+  const matchByPairing: Record<string, string> = {};
+  for (const m of (matches.data as { id: string; pairing_id: string }[]) ?? []) matchByPairing[m.pairing_id] ??= m.id;
   return {
     tournament: tournament as Tournament,
     teams: (teams.data as Team[]) ?? [],
     entries: (entries.data as Entry[]) ?? [],
     rounds: (rounds.data as TRound[]) ?? [],
     pairings: (pairings.data as Pairing[]) ?? [],
+    matchByPairing,
   };
 }
 
