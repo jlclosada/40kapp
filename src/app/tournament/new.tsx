@@ -10,7 +10,7 @@ export default function NewTournament() {
   const { session } = useAuth();
   const [name, setName] = useState('');
   const [format, setFormat] = useState<TournamentFormat | null>('individual');
-  const [teamSize, setTeamSize] = useState<'3' | '5' | '8' | null>('5');
+  const [teamSize, setTeamSize] = useState<'3' | '4' | '5' | '6' | '8' | null>('5');
   const [rounds, setRounds] = useState('3');
   const [points, setPoints] = useState('2000');
   const [date, setDate] = useState('');
@@ -55,7 +55,7 @@ export default function NewTournament() {
           {format === 'team' && (
             <>
               <Label>Jugadores por equipo</Label>
-              <ChipGroup options={['3', '5', '8'] as const} value={teamSize} onChange={setTeamSize} />
+              <ChipGroup options={['3', '4', '5', '6', '8'] as const} value={teamSize} onChange={setTeamSize} />
             </>
           )}
           <Label>Rondas</Label>
