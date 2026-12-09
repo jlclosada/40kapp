@@ -17,6 +17,7 @@ import {
   styles,
 } from '@/components/ui';
 import { DetachmentSelector } from '@/components/army';
+import { PlayerSlotCard } from '@/components/roster';
 import { ALLEGIANCE_LABEL, FACTIONS, getFaction } from '@/data/factions';
 import { DEPLOYMENTS } from '@/data/missions';
 import { useAuth } from '@/lib/auth';
@@ -525,30 +526,28 @@ function EntriesTab({
 
   return (
     <>
-      {isAdmin && uid && (
-        <Card>
-          <Text style={[styles.title, { fontSize: 18 }]}>Administración</Text>
-          <Muted>Como administrador puedes registrar y editar cualquier {isTeam ? 'equipo' : 'jugador'}.</Muted>
-          {isTeam ? (
-            editTeam === 'new' ? (
-              <TeamRosterEditor
-                tournament={t}
-                team={undefined}
-                entries={entries}
-                uid={uid}
-                asAdmin
-                onSaved={doneEditing}
-                onCancel={() => setEditTeam(null)}
-              />
-            ) : (
-              <Button title="Registrar equipo" onPress={() => setEditTeam('new')} />
-            )
-          ) : editEntry === 'new' ? (
-            <EntryEditor tournament={t} entries={entries} onDone={doneEditing} onCancel={() => setEditEntry(null)} />
-          ) : (
-            <Button title="Añadir jugador" onPress={() => setEditEntry('new')} />
-          )}
-        </Card>
+      {isAdmin && uid && isTeam && editTeam === 'new' && (
+        <TeamRosterEditor
+          tournament={t}
+          team={undefined}
+          entries={entries}
+          uid={uid}
+          asAdmin
+          onSaved={doneEditing}
+          onCancel={() => setEditTeam(null)}
+        />
+      )}
+      {isAdmin && uid && !isTeam && editEntry === 'new' && (
+        <EntryEditor tournament={t} entries={entries} onDone={doneEditing} onCancel={() => setEditEntry(null)} />
+      )}
+      {isAdmin && uid && editTeam !== 'new' && editEntry !== 'new' && (
+        <View style={{ marginBottom: 12 }}>
+          <Muted>Administrador: puedes registrar y editar cualquier {isTeam ? 'equipo' : 'jugador'}.</Muted>
+          <Button
+            title={isTeam ? 'Registrar equipo' : 'Añadir jugador'}
+            onPress={() => (isTeam ? setEditTeam('new') : setEditEntry('new'))}
+          />
+        </View>
       )}
       {open && uid && isTeam && (myTeam || creatingTeam) && editTeam !== myTeam?.id && (
         <TeamRosterEditor
@@ -698,6 +697,12 @@ function TeamRosterEditor({
   const update = (i: number, patch: Partial<RosterSlot>) => setSlots((ss) => ss.map((x, j) => (j === i ? { ...x, ...patch } : x)));
   const isFilled = (x: RosterSlot) => !!x.userId || x.name.trim().length > 0;
   const filled = slots.filter(isFilled);
+  const isComplete = (x: RosterSlot) => isFilled(x) && !!x.faction && x.detachments.length > 0;
+  const ready = slots.filter(isComplete).length;
+  const [openSlot, setOpenSlot] = useState<number | null>(() => {
+    const first = slots.findIndex((x) => !isComplete(x));
+    return first >= 0 ? first : null;
+  });
 
   async function save() {
     if (!team && teamName.trim().length < 2) return Alert.alert('Equipo', 'Ponle nombre al equipo.');
@@ -767,37 +772,43 @@ function TeamRosterEditor({
       <Text style={[styles.title, { fontSize: 18 }]}>{team ? 'Tu equipo' : 'Nuevo equipo'}</Text>
       <Label>Nombre del equipo</Label>
       <Input value={teamName} onChangeText={setTeamName} placeholder="Nombre del equipo" />
-      <Muted>
-        {filled.length}/{size} jugadores. Cada jugador lleva una facción distinta y su destacamento.
-      </Muted>
+      <View style={{ marginTop: 4 }}>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 }}>
+          <Text style={[styles.text, { fontWeight: '700' }]}>Jugadores</Text>
+          <Text style={{ color: ready === size ? colors.win : colors.muted }}>
+            {ready}/{size} listos
+          </Text>
+        </View>
+        <View style={{ height: 6, borderRadius: 3, backgroundColor: colors.border, overflow: 'hidden' }}>
+          <View style={{ height: 6, width: `${(ready / size) * 100}%`, backgroundColor: ready === size ? colors.win : colors.accent }} />
+        </View>
+        <Muted>Cada jugador lleva una facción distinta y su destacamento.</Muted>
+      </View>
       {slots.map((x, i) => {
         const taken = new Set(slots.filter((y, j) => j !== i && isFilled(y) && y.faction).map((y) => y.faction as string));
         return (
-          <View key={x.entryId ?? `slot-${i}`} style={{ marginTop: 10 }}>
-            <Label>Jugador {i + 1}</Label>
-            {x.userId ? (
-              <Text style={[styles.text, { marginBottom: 6 }]}>{x.userId === uid ? 'Tú (capitán)' : x.name}</Text>
-            ) : (
-              <Input placeholder="Nombre del jugador" value={x.name} onChangeText={(v) => update(i, { name: v })} />
-            )}
-            <Picker
-              label={`Facción del jugador ${i + 1}`}
-              placeholder="Elegir facción…"
-              value={x.faction}
-              options={factionOptions.filter((o) => !taken.has(o.value))}
-              onChange={(v) => update(i, { faction: v, detachments: [] })}
-            />
-            {x.faction && (
-              <DetachmentSelector
-                factionId={x.faction}
-                pointsLimit={t.points_limit}
-                value={x.detachments}
-                onChange={(d) => update(i, { detachments: d })}
-              />
-            )}
-          </View>
+          <PlayerSlotCard
+            key={x.entryId ?? `slot-${i}`}
+            index={i}
+            value={x}
+            fixedName={x.userId ? (x.userId === uid ? 'Tú (capitán)' : x.name) : undefined}
+            expanded={openSlot === i}
+            onToggle={() => setOpenSlot(openSlot === i ? null : i)}
+            taken={taken}
+            pointsLimit={t.points_limit}
+            onChange={(patch) => {
+              const next = { ...x, ...patch };
+              update(i, patch);
+              // Al completar un jugador, se pliega y se abre el siguiente que falte.
+              if (patch.detachments?.length && next.faction && (next.userId || next.name.trim())) {
+                const after = slots.findIndex((y, j) => j > i && !isComplete(y));
+                setOpenSlot(after >= 0 ? after : null);
+              }
+            }}
+          />
         );
       })}
+      <View style={{ height: 12 }} />
       <Button title={saving ? 'Guardando…' : team ? 'Guardar equipo' : 'Inscribir equipo'} onPress={save} disabled={saving} />
       {onCancel && <Button variant="secondary" title="Cancelar" onPress={onCancel} />}
       {team && onDeleted && (

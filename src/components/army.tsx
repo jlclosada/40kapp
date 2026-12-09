@@ -77,7 +77,7 @@ export function DetachmentSelector({
         </Label>
         <Pressable
           onPress={() => setOpen(true)}
-          style={[styles.row, { flexDirection: 'row', alignItems: 'center', backgroundColor: '#2a2410', borderRadius: 8 }]}
+          style={[styles.row, { flexDirection: 'row', alignItems: 'center', backgroundColor: '#2a2410', borderRadius: 8, paddingHorizontal: 12 }]}
           accessibilityLabel="Cambiar destacamentos"
         >
           <View style={{ flex: 1 }}>
