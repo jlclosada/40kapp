@@ -1,11 +1,24 @@
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { ActivityIndicator, View } from 'react-native';
+import { ActivityIndicator, Text, View } from 'react-native';
 import { colors } from '@/components/ui';
 import { AuthProvider, useAuth } from '@/lib/auth';
+import { isSupabaseConfigured } from '@/lib/supabase';
 
 function RootStack() {
   const { session, loading } = useAuth();
+
+  if (!isSupabaseConfigured) {
+    return (
+      <View style={{ flex: 1, backgroundColor: colors.bg, justifyContent: 'center', padding: 24 }}>
+        <Text style={{ color: colors.accent, fontSize: 24, fontWeight: '800', marginBottom: 12 }}>Falta configurar Supabase</Text>
+        <Text style={{ color: colors.text, fontSize: 15, lineHeight: 22 }}>
+          Copia .env.example a .env, pon EXPO_PUBLIC_SUPABASE_URL y EXPO_PUBLIC_SUPABASE_ANON_KEY y reinicia con
+          npx expo start --clear.
+        </Text>
+      </View>
+    );
+  }
 
   if (loading) {
     return (

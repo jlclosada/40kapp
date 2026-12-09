@@ -5,13 +5,10 @@ import { createClient } from '@supabase/supabase-js';
 const url = process.env.EXPO_PUBLIC_SUPABASE_URL;
 const anonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
 
-if (!url || !anonKey) {
-  throw new Error(
-    'Faltan EXPO_PUBLIC_SUPABASE_URL y EXPO_PUBLIC_SUPABASE_ANON_KEY. Copia .env.example a .env y rellénalas.',
-  );
-}
+/** false hasta que exista un .env con las claves de Supabase; la app muestra entonces una pantalla de configuración. */
+export const isSupabaseConfigured = !!url && !!anonKey;
 
-export const supabase = createClient(url, anonKey, {
+export const supabase = createClient(url || 'http://localhost:54321', anonKey || 'missing-anon-key', {
   auth: {
     storage: AsyncStorage,
     autoRefreshToken: true,
