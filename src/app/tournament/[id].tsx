@@ -44,9 +44,11 @@ export default function TournamentScreen() {
   const [tab, setTab] = useState<Tab>('entries');
   const [roundNo, setRoundNo] = useState<number | null>(null);
   const [reporting, setReporting] = useState<Pairing | null>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
 
   const load = useCallback(async () => {
-    const d = await loadTournament(id);
+    const [d, admin] = await Promise.all([loadTournament(id), supabase.rpc('is_app_admin')]);
+    setIsAdmin(admin.data === true);
     setData(d);
     if (d && d.rounds.length) setRoundNo((n) => n ?? d.rounds[d.rounds.length - 1].number);
   }, [id]);
@@ -68,7 +70,8 @@ export default function TournamentScreen() {
   }
 
   const { tournament: t, teams, entries, rounds, pairings } = data;
-  const isOrganizer = t.organizer_id === uid;
+  // Los administradores de la app pueden hacer todo lo que hace el organizador.
+  const isOrganizer = t.organizer_id === uid || isAdmin;
   const isTeam = t.format === 'team';
   const myEntry = entries.find((e) => e.user_id === uid);
   const entryById = new Map(entries.map((e) => [e.id, e]));
@@ -132,7 +135,7 @@ export default function TournamentScreen() {
               : t.status === 'in_progress'
                 ? `En juego · ronda ${lastRound?.number ?? 0} de ${t.rounds}`
                 : 'Terminado'}
-            {isOrganizer ? ' · Eres el organizador' : ''}
+            {t.organizer_id === uid ? ' · Eres el organizador' : isAdmin ? ' · Administrador' : ''}
           </Muted>
         </Card>
 
@@ -159,7 +162,7 @@ export default function TournamentScreen() {
         />
 
         {tab === 'entries' && (
-          <EntriesTab data={data} uid={uid} myEntry={myEntry} reload={load} />
+          <EntriesTab data={data} uid={uid} myEntry={myEntry} reload={load} isAdmin={isAdmin} />
         )}
 
         {tab === 'rounds' && (
@@ -438,11 +441,13 @@ function EntriesTab({
   uid,
   myEntry,
   reload,
+  isAdmin,
 }: {
   data: TournamentData;
   uid: string | undefined;
   myEntry: Entry | undefined;
   reload: () => void;
+  isAdmin: boolean;
 }) {
   const { tournament: t, teams, entries } = data;
   const isTeam = t.format === 'team';
@@ -456,6 +461,14 @@ function EntriesTab({
   const teamCount = (id: string) => entries.filter((e) => e.team_id === id).length;
   const myTeam = isTeam ? teams.find((x) => x.captain_id === uid) : undefined;
   const [creatingTeam, setCreatingTeam] = useState(false);
+  // Edición de administrador (o del capitán sobre su equipo): 'new' para alta nueva.
+  const [editTeam, setEditTeam] = useState<string | 'new' | null>(null);
+  const [editEntry, setEditEntry] = useState<string | 'new' | null>(null);
+  const doneEditing = () => {
+    setEditTeam(null);
+    setEditEntry(null);
+    reload();
+  };
   // En un equipo no se repite facción: quita las que ya llevan tus compañeros.
   const takenInTeam = new Set(
     entries.filter((e) => teamId && e.team_id === teamId && e.id !== myEntry?.id && e.faction).map((e) => e.faction as string),
@@ -490,19 +503,54 @@ function EntriesTab({
     reload();
   }
 
-  const row = (e: Entry) => (
-    <View key={e.id} style={styles.row}>
-      <Text style={styles.text}>{entryName(e)}</Text>
-      <Muted>
-        {getFaction(e.faction)?.name ?? 'Sin facción'}
-        {e.detachments?.length ? ` · ${e.detachments.join(', ')}` : e.detachment ? ` · ${e.detachment}` : ''}
-      </Muted>
-    </View>
-  );
+  const row = (e: Entry) =>
+    editEntry === e.id && uid ? (
+      <EntryEditor key={e.id} tournament={t} entry={e} entries={entries} onDone={doneEditing} onCancel={() => setEditEntry(null)} />
+    ) : (
+      <View key={e.id} style={[styles.row, { flexDirection: 'row', alignItems: 'center' }]}>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.text}>{entryName(e)}</Text>
+          <Muted>
+            {getFaction(e.faction)?.name ?? 'Sin facción'}
+            {e.detachments?.length ? ` · ${e.detachments.join(', ')}` : e.detachment ? ` · ${e.detachment}` : ''}
+          </Muted>
+        </View>
+        {isAdmin && !isTeam && (
+          <Pressable onPress={() => setEditEntry(e.id)} hitSlop={8}>
+            <Text style={{ color: colors.accent }}>Editar</Text>
+          </Pressable>
+        )}
+      </View>
+    );
 
   return (
     <>
-      {open && uid && isTeam && (myTeam || creatingTeam) && (
+      {isAdmin && uid && (
+        <Card>
+          <Text style={[styles.title, { fontSize: 18 }]}>Administración</Text>
+          <Muted>Como administrador puedes registrar y editar cualquier {isTeam ? 'equipo' : 'jugador'}.</Muted>
+          {isTeam ? (
+            editTeam === 'new' ? (
+              <TeamRosterEditor
+                tournament={t}
+                team={undefined}
+                entries={entries}
+                uid={uid}
+                asAdmin
+                onSaved={doneEditing}
+                onCancel={() => setEditTeam(null)}
+              />
+            ) : (
+              <Button title="Registrar equipo" onPress={() => setEditTeam('new')} />
+            )
+          ) : editEntry === 'new' ? (
+            <EntryEditor tournament={t} entries={entries} onDone={doneEditing} onCancel={() => setEditEntry(null)} />
+          ) : (
+            <Button title="Añadir jugador" onPress={() => setEditEntry('new')} />
+          )}
+        </Card>
+      )}
+      {open && uid && isTeam && (myTeam || creatingTeam) && editTeam !== myTeam?.id && (
         <TeamRosterEditor
           tournament={t}
           team={myTeam}
@@ -513,6 +561,7 @@ function EntriesTab({
             reload();
           }}
           onCancel={myTeam ? undefined : () => setCreatingTeam(false)}
+          onDeleted={doneEditing}
         />
       )}
       {open && uid && isTeam && !myTeam && !myEntry && !creatingTeam && (
@@ -561,14 +610,35 @@ function EntriesTab({
       <Card>
         <Label>{entries.length} inscritos</Label>
         {isTeam
-          ? teams.map((x) => (
-              <View key={x.id} style={{ marginBottom: 8 }}>
-                <Text style={[styles.text, { fontWeight: '700', marginTop: 6 }]}>
-                  {x.name} ({teamCount(x.id)}/{t.team_size})
-                </Text>
-                {entries.filter((e) => e.team_id === x.id).map(row)}
-              </View>
-            ))
+          ? teams.map((x) =>
+              editTeam === x.id && uid ? (
+                <TeamRosterEditor
+                  key={x.id}
+                  tournament={t}
+                  team={x}
+                  entries={entries}
+                  uid={uid}
+                  asAdmin={isAdmin}
+                  onSaved={doneEditing}
+                  onCancel={() => setEditTeam(null)}
+                  onDeleted={doneEditing}
+                />
+              ) : (
+                <View key={x.id} style={{ marginBottom: 8 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 6 }}>
+                    <Text style={[styles.text, { fontWeight: '700', flex: 1 }]}>
+                      {x.name} ({teamCount(x.id)}/{t.team_size})
+                    </Text>
+                    {isAdmin && (
+                      <Pressable onPress={() => setEditTeam(x.id)} hitSlop={8}>
+                        <Text style={{ color: colors.accent }}>Editar</Text>
+                      </Pressable>
+                    )}
+                  </View>
+                  {entries.filter((e) => e.team_id === x.id).map(row)}
+                </View>
+              ),
+            )
           : entries.map(row)}
         {entries.length === 0 && <Muted>Nadie inscrito todavía.</Muted>}
       </Card>
@@ -592,6 +662,8 @@ function TeamRosterEditor({
   uid,
   onSaved,
   onCancel,
+  onDeleted,
+  asAdmin,
 }: {
   tournament: TournamentData['tournament'];
   team: TournamentData['teams'][number] | undefined;
@@ -599,6 +671,9 @@ function TeamRosterEditor({
   uid: string;
   onSaved: () => void;
   onCancel?: () => void;
+  onDeleted?: () => void;
+  /** Un administrador registra o edita el equipo de otros: no se añade a sí mismo. */
+  asAdmin?: boolean;
 }) {
   const size = t.team_size ?? 5;
   const [teamName, setTeamName] = useState(team?.name ?? '');
@@ -615,7 +690,7 @@ function TeamRosterEditor({
       faction: e.faction,
       detachments: e.detachments?.length ? e.detachments : e.detachment ? [e.detachment] : [],
     }));
-    if (!out.some((x) => x.userId === uid)) out.unshift({ userId: uid, name: 'Tú (capitán)', faction: null, detachments: [] });
+    if (!asAdmin && !out.some((x) => x.userId === uid)) out.unshift({ userId: uid, name: 'Tú (capitán)', faction: null, detachments: [] });
     while (out.length < size) out.push({ userId: null, name: '', faction: null, detachments: [] });
     return out;
   });
@@ -638,7 +713,7 @@ function TeamRosterEditor({
       if (!teamId) {
         const { data, error } = await supabase
           .from('tournament_teams')
-          .insert({ tournament_id: t.id, name: teamName.trim(), captain_id: uid })
+          .insert({ tournament_id: t.id, name: teamName.trim(), captain_id: asAdmin ? null : uid })
           .select()
           .single();
         if (error || !data) throw error ?? new Error('No se pudo crear el equipo');
@@ -725,6 +800,138 @@ function TeamRosterEditor({
       })}
       <Button title={saving ? 'Guardando…' : team ? 'Guardar equipo' : 'Inscribir equipo'} onPress={save} disabled={saving} />
       {onCancel && <Button variant="secondary" title="Cancelar" onPress={onCancel} />}
+      {team && onDeleted && (
+        <Button
+          variant="danger"
+          title="Borrar equipo"
+          onPress={() =>
+            Alert.alert('Borrar equipo', `¿Borrar "${team.name}" y sus inscripciones?`, [
+              { text: 'Cancelar', style: 'cancel' },
+              {
+                text: 'Borrar',
+                style: 'destructive',
+                onPress: async () => {
+                  const del = await supabase.from('tournament_entries').delete().eq('team_id', team.id);
+                  const { error } = del.error ? del : await supabase.from('tournament_teams').delete().eq('id', team.id);
+                  if (error) return Alert.alert('Error', error.message);
+                  onDeleted();
+                },
+              },
+            ])
+          }
+        />
+      )}
     </Card>
+  );
+}
+
+/** Administrador: alta o edición de cualquier jugador de un torneo individual. */
+function EntryEditor({
+  tournament: t,
+  entry,
+  entries,
+  onDone,
+  onCancel,
+}: {
+  tournament: TournamentData['tournament'];
+  entry?: Entry;
+  entries: Entry[];
+  onDone: () => void;
+  onCancel: () => void;
+}) {
+  const [name, setName] = useState(entry?.guest_name ?? '');
+  const [username, setUsername] = useState('');
+  const [faction, setFaction] = useState<string | null>(entry?.faction ?? null);
+  const [detachments, setDetachments] = useState<string[]>(
+    entry?.detachments?.length ? entry.detachments : entry?.detachment ? [entry.detachment] : [],
+  );
+  const [list, setList] = useState(entry?.army_list ?? '');
+  const [saving, setSaving] = useState(false);
+  const hasAccount = !!entry?.user_id;
+
+  async function save() {
+    if (!faction || detachments.length === 0) return Alert.alert('Faltan datos', 'Elige facción y destacamento.');
+    setSaving(true);
+    let user_id: string | null = entry?.user_id ?? null;
+    let guest_name: string | null = hasAccount ? null : name.trim() || null;
+    if (!entry && username.trim()) {
+      const { data: prof } = await supabase.from('profiles').select('id').ilike('username', username.trim()).maybeSingle();
+      if (!prof) {
+        setSaving(false);
+        return Alert.alert('Usuario', `No existe el usuario "${username.trim()}".`);
+      }
+      if (entries.some((e) => e.user_id === prof.id)) {
+        setSaving(false);
+        return Alert.alert('Usuario', 'Ese usuario ya está inscrito.');
+      }
+      user_id = prof.id;
+      guest_name = null;
+    }
+    if (!user_id && !guest_name) {
+      setSaving(false);
+      return Alert.alert('Jugador', 'Pon el nombre del jugador o su usuario.');
+    }
+    const row = {
+      tournament_id: t.id,
+      user_id,
+      guest_name,
+      faction,
+      detachments,
+      detachment: detachments[0] ?? null,
+      army_list: list.trim() || null,
+    };
+    const { error } = entry
+      ? await supabase.from('tournament_entries').update(row).eq('id', entry.id)
+      : await supabase.from('tournament_entries').insert(row);
+    setSaving(false);
+    if (error) return Alert.alert('Error', error.message);
+    onDone();
+  }
+
+  async function remove() {
+    if (!entry) return;
+    const { error } = await supabase.from('tournament_entries').delete().eq('id', entry.id);
+    if (error) return Alert.alert('Error', error.message);
+    onDone();
+  }
+
+  return (
+    <View style={[styles.card, { padding: 12, marginTop: 8 }]}>
+      <Text style={[styles.text, { fontWeight: '700', marginBottom: 6 }]}>{entry ? `Editar ${entryName(entry)}` : 'Nuevo jugador'}</Text>
+      {hasAccount ? null : entry ? (
+        <Input placeholder="Nombre del jugador" value={name} onChangeText={setName} />
+      ) : (
+        <>
+          <Input placeholder="Usuario de la app (si tiene cuenta)" value={username} onChangeText={setUsername} autoCapitalize="none" />
+          <Input placeholder="…o solo su nombre" value={name} onChangeText={setName} />
+        </>
+      )}
+      <Picker
+        label="Facción"
+        value={faction}
+        options={factionOptions}
+        onChange={(v) => {
+          setFaction(v);
+          setDetachments([]);
+        }}
+      />
+      <DetachmentSelector factionId={faction} pointsLimit={t.points_limit} value={detachments} onChange={setDetachments} />
+      <Label>Lista</Label>
+      <Input multiline style={{ minHeight: 60, textAlignVertical: 'top' }} value={list} onChangeText={setList} />
+      <Button title={saving ? 'Guardando…' : 'Guardar'} onPress={save} disabled={saving} />
+      <Button variant="secondary" title="Cancelar" onPress={onCancel} />
+      {entry && (
+        <Button
+          variant="danger"
+          title="Quitar del torneo"
+          onPress={() =>
+            Alert.alert('Quitar jugador', `¿Quitar a ${entryName(entry)} del torneo?`, [
+              { text: 'Cancelar', style: 'cancel' },
+              { text: 'Quitar', style: 'destructive', onPress: remove },
+            ])
+          }
+        />
+      )}
+    </View>
   );
 }
