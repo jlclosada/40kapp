@@ -12,14 +12,18 @@ const isolateBoard = (rotate: boolean) => `
   (function () {
     var tries = 0;
     function isolate() {
-      var board = document.querySelector('.reference-page-board');
-      if (!board) {
-        if (tries++ < 50) setTimeout(isolate, 100);
+      var svg = document.querySelector('.reference-page-board svg');
+      if (!svg) {
+        if (tries++ < 80) setTimeout(isolate, 100);
         return;
       }
-      var clone = board.cloneNode(true);
+      // Solo el plano: fuera la cabecera, la tabla de distancias a objetivos y el resto de la página.
+      var wrap = document.createElement('div');
+      wrap.className = 'reference-page-board';
+      wrap.appendChild(svg.cloneNode(true));
       document.body.innerHTML = '';
-      document.body.appendChild(clone);
+      document.body.appendChild(wrap);
+      document.documentElement.style.visibility = 'visible';
       var meta = document.querySelector('meta[name=viewport]') || document.createElement('meta');
       meta.name = 'viewport';
       meta.content = 'width=device-width, initial-scale=1, maximum-scale=5, user-scalable=yes';
@@ -44,6 +48,9 @@ const isolateBoard = (rotate: boolean) => `
   true;
 `;
 
+// Oculta la página mientras carga para que no se vea la web completa antes de recortarla.
+const HIDE_UNTIL_READY = `document.documentElement.style.visibility = 'hidden'; true;`;
+
 function BoardWebView({ url, rotate = false }: { url: string; rotate?: boolean }) {
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
@@ -59,6 +66,7 @@ function BoardWebView({ url, rotate = false }: { url: string; rotate?: boolean }
       <WebView
         key={url + rotate}
         source={{ uri: url }}
+        injectedJavaScriptBeforeContentLoaded={HIDE_UNTIL_READY}
         injectedJavaScript={isolateBoard(rotate)}
         onLoadStart={() => setLoading(true)}
         onLoadEnd={() => setLoading(false)}
