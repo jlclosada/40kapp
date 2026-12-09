@@ -35,7 +35,7 @@ export function LayoutViewer({
   a,
   b,
   option,
-  height = 300,
+  height = 320,
 }: {
   a: ForceDisposition;
   b: ForceDisposition;
