@@ -1,5 +1,5 @@
-import { router } from 'expo-router';
-import { useState } from 'react';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useEffect, useState } from 'react';
 import { Alert, ScrollView, Switch, Text, View } from 'react-native';
 import { Button, Card, Chip, ChipGroup, colors, Input, Label, Muted, Picker, Screen, styles } from '@/components/ui';
 import { ALLEGIANCE_LABEL, FACTIONS, getFaction } from '@/data/factions';
@@ -173,6 +173,7 @@ function PlayerSection({
 
 export default function NewMatch() {
   const { session } = useAuth();
+  const { pairingId } = useLocalSearchParams<{ pairingId?: string }>();
   const [me, setMe] = useState<PlayerForm>(emptyPlayer());
   const [opp, setOpp] = useState<PlayerForm>(emptyPlayer());
   const [pointsLimit, setPointsLimit] = useState('2000');
@@ -181,6 +182,27 @@ export default function NewMatch() {
   const [layout, setLayout] = useState('');
   const [firstTurn, setFirstTurn] = useState<1 | 2 | null>(null);
   const [saving, setSaving] = useState(false);
+
+  // Partida de torneo: rellena jugadores, facciones y listas desde las inscripciones.
+  useEffect(() => {
+    if (!pairingId || !session) return;
+    (async () => {
+      const { data: p } = await supabase.from('pairings').select('*, round:tournament_rounds(deployment, tournament:tournaments(points_limit))').eq('id', pairingId).single();
+      if (!p) return;
+      const { data: es } = await supabase
+        .from('tournament_entries')
+        .select('*, profile:profiles(username)')
+        .in('id', [p.entry_a, p.entry_b]);
+      const mine = es?.find((e) => e.user_id === session.user.id);
+      const theirs = es?.find((e) => e.user_id !== session.user.id);
+      const fromEntry = (e: typeof mine): Partial<PlayerForm> =>
+        e ? { faction: e.faction, detachment: e.detachment, armyList: e.army_list ?? '' } : {};
+      setMe((m) => ({ ...m, ...fromEntry(mine) }));
+      if (theirs) setOpp((o) => ({ ...o, ...fromEntry(theirs), userId: theirs.user_id, username: theirs.profile?.username ?? '' }));
+      if (p.round?.deployment) setDeployment(p.round.deployment);
+      if (p.round?.tournament?.points_limit) setPointsLimit(String(p.round.tournament.points_limit));
+    })();
+  }, [pairingId, session]);
 
   const valid = !!me.faction && !!opp.faction && opp.username.trim().length > 0;
 
@@ -195,6 +217,7 @@ export default function NewMatch() {
         deployment,
         twist,
         terrain_layout: layout.trim() || null,
+        pairing_id: pairingId ?? null,
       })
       .select()
       .single();

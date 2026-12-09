@@ -18,6 +18,7 @@ export interface Match {
   twist: string | null;
   terrain_layout: string | null;
   current_round: number;
+  pairing_id: string | null;
   played_at: string;
   finished_at: string | null;
   notes: string | null;

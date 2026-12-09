@@ -42,6 +42,9 @@ function RootStack() {
         <Stack.Screen name="stats" options={{ title: 'Metagame' }} />
         <Stack.Screen name="match/new" options={{ title: 'Nueva partida' }} />
         <Stack.Screen name="match/[id]" options={{ title: 'Partida' }} />
+        <Stack.Screen name="tournaments" options={{ title: 'Torneos' }} />
+        <Stack.Screen name="tournament/new" options={{ title: 'Nuevo torneo' }} />
+        <Stack.Screen name="tournament/[id]" options={{ title: 'Torneo' }} />
       </Stack.Protected>
       <Stack.Protected guard={!session}>
         <Stack.Screen name="login" options={{ headerShown: false }} />

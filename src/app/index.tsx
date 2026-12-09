@@ -49,6 +49,7 @@ export default function Matches() {
         ListHeaderComponent={
           <View style={{ marginBottom: 8 }}>
             <Button title="Nueva partida 1 vs 1" onPress={() => router.push('/match/new')} />
+            <Button variant="secondary" title="Torneos" onPress={() => router.push('/tournaments')} />
             <View style={{ flexDirection: 'row', gap: 8 }}>
               <View style={{ flex: 1 }}>
                 <Button variant="secondary" title="Mi perfil" onPress={() => router.push('/profile')} />

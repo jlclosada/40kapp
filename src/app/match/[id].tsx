@@ -124,6 +124,21 @@ export default function MatchScreen() {
       .update({ status: 'finished', finished_at: new Date().toISOString() })
       .eq('id', match!.id);
     if (error) return Alert.alert('Error', error.message);
+    // Si es una partida de torneo, vuelca el resultado en el emparejamiento.
+    if (match!.pairing_id) {
+      const { data: pr } = await supabase
+        .from('pairings')
+        .select('entry_a, a:tournament_entries!pairings_entry_a_fkey(user_id)')
+        .eq('id', match!.pairing_id)
+        .single();
+      const aRel = pr?.a as unknown as { user_id: string } | { user_id: string }[] | null;
+      const aUser = Array.isArray(aRel) ? aRel[0]?.user_id : aRel?.user_id;
+      const [pa, pb] = a.user_id === aUser ? [a, b] : [b, a];
+      await supabase
+        .from('pairings')
+        .update({ vp_a: scores[pa.id].total, vp_b: scores[pb.id].total })
+        .eq('id', match!.pairing_id);
+    }
     await load();
   }
 
