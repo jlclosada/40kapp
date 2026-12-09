@@ -11,7 +11,7 @@ Stack: **Expo (React Native) + Expo Router + Supabase** (Postgres, autenticació
   1. Jugadores: tamaño de partida y rival.
   2. Ejércitos: facción y destacamentos de cada jugador, con el límite de Detachment Points (2 en Incursion, 3 en Strike Force), y la lista.
   3. Disposición: cada jugador elige, a la vista, una Force Disposition de las que dan sus destacamentos (se elige sola si solo hay una).
-  4. Misión y layout: la misión principal de cada uno sale sola de la matriz de dispositions; se elige el layout A/B/C recomendado para esa pareja, el despliegue (o se roba al azar) y el Twist opcional.
+  4. Misión y layout: la misión principal de cada uno sale sola de la matriz de dispositions; se elige el layout recomendado para ese cruce (con enlace a los planos en gdmissions.app), el despliegue (o se roba al azar) y el Twist opcional.
   5. Preparación: atacante, primer turno, secundarias fijas o tácticas y Battle Ready.
   - Puntuación ronda a ronda (5 rondas) con los límites del mazo: principal 15 por ronda y 45 en total, secundaria 15 por ronda y 45 en total, 20 por carta fija, Battle Ready +10, máximo 100.
   - El rival puede ser un usuario registrado (cuenta en sus estadísticas) o un invitado.

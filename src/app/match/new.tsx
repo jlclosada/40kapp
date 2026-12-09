@@ -1,6 +1,6 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Alert, ScrollView, Switch, Text, View } from 'react-native';
+import { Alert, Linking, ScrollView, Switch, Text, View } from 'react-native';
 import { DetachmentSelector, DispositionBadge } from '@/components/army';
 import { Button, Card, Chip, ChipGroup, colors, Input, Label, Muted, Picker, Screen, styles } from '@/components/ui';
 import { ALLEGIANCE_LABEL, availableDispositions, FACTIONS, getFaction } from '@/data/factions';
@@ -10,6 +10,7 @@ import {
   getDisposition,
   LAYOUT_OPTIONS,
   layoutLabel,
+  layoutUrl,
   primaryFor,
   TWISTS,
   type ForceDisposition,
@@ -53,7 +54,7 @@ export default function NewMatch() {
   const [me, setMe] = useState<PlayerForm>(emptyPlayer());
   const [opp, setOpp] = useState<PlayerForm>(emptyPlayer());
   const [pointsLimit, setPointsLimit] = useState('2000');
-  const [layout, setLayout] = useState<'A' | 'B' | 'C' | null>(null);
+  const [layout, setLayout] = useState<'1' | '2' | '3' | null>(null);
   const [deployment, setDeployment] = useState<string | null>(null);
   const [twist, setTwist] = useState<string | null>(null);
   const [attacker, setAttacker] = useState<1 | 2 | null>(null);
@@ -308,11 +309,16 @@ export default function NewMatch() {
               </Label>
               <ChipGroup
                 options={LAYOUT_OPTIONS}
-                labels={{ A: 'Layout A', B: 'Layout B', C: 'Layout C' }}
+                labels={{ '1': 'Layout 1', '2': 'Layout 2', '3': 'Layout 3' }}
                 value={layout}
                 onChange={setLayout}
               />
-              <Muted>Los planos de cada layout están en la app de Warhammer 40,000 para esta pareja de dispositions.</Muted>
+              <Button
+                variant="secondary"
+                title="Ver los planos de este cruce"
+                onPress={() => Linking.openURL(layoutUrl(me.disposition!, opp.disposition!))}
+              />
+              <Muted>Abre gdmissions.app con los layouts recomendados para estas dos dispositions.</Muted>
             </Card>
             <Card>
               <Label>Despliegue</Label>

@@ -1,10 +1,10 @@
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, Text, View } from 'react-native';
 import { Button, Card, Chip, colors, Label, Muted, Picker, Screen, Stepper, styles } from '@/components/ui';
 import { getFaction } from '@/data/factions';
 import { DispositionBadge } from '@/components/army';
-import { BATTLE_ROUNDS, SECONDARIES, type ForceDisposition } from '@/data/missions';
+import { BATTLE_ROUNDS, layoutUrl, SECONDARIES, type ForceDisposition } from '@/data/missions';
 import { CAPS, computeScore, resultFor, type ScoreBreakdown } from '@/lib/scoring';
 import { supabase } from '@/lib/supabase';
 import { playerName, type Match, type MatchPlayer, type RoundScore, type SecondaryScore } from '@/lib/types';
@@ -191,6 +191,17 @@ export default function MatchScreen() {
             {match.twist ? ` · Twist: ${match.twist}` : ''}
             {match.terrain_layout ? ` · ${match.terrain_layout}` : ''}
           </Muted>
+          {players[0]?.force_disposition && players[1]?.force_disposition && (
+            <Pressable
+              onPress={() =>
+                Linking.openURL(
+                  layoutUrl(players[0].force_disposition as ForceDisposition, players[1].force_disposition as ForceDisposition),
+                )
+              }
+            >
+              <Text style={{ color: colors.accent, marginTop: 6 }}>Ver plano del layout</Text>
+            </Pressable>
+          )}
           {players.map((p) => (
             <View key={p.id} style={{ marginTop: 8 }}>
               <Text style={styles.text}>

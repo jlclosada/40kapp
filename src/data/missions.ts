@@ -88,14 +88,17 @@ export function primaryFor(mine: ForceDisposition, theirs: ForceDisposition): st
 }
 
 /**
- * La app de GW recomienda 3 layouts de escenografía (A, B, C) para cada pareja de dispositions.
- * El orden de la pareja no importa.
+ * Layouts de escenografía recomendados para cada cruce de dispositions (de Battlemaster).
+ * Los planos se consultan en gdmissions.app; la app guarda cuál se eligió.
  */
-export const LAYOUT_OPTIONS = ['A', 'B', 'C'] as const;
+export const LAYOUT_OPTIONS = ['1', '2', '3'] as const;
+
+export function layoutUrl(mine: ForceDisposition, theirs: ForceDisposition): string {
+  return `https://gdmissions.app/11th/layouts/${mine}/${theirs}`;
+}
 
 export function layoutLabel(a: ForceDisposition, b: ForceDisposition, option: string): string {
-  const [x, y] = [getDisposition(a)!.name, getDisposition(b)!.name].sort();
-  return x === y ? `${x} (espejo) · Layout ${option}` : `${x} vs ${y} · Layout ${option}`;
+  return `${getDisposition(a)!.name} vs ${getDisposition(b)!.name} · Layout ${option}`;
 }
 
 export const DEPLOYMENTS = [
