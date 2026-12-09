@@ -30,7 +30,8 @@ const isolateBoard = (rotate: boolean) => `
         '.reference-page-board svg { width: 100% !important; height: auto !important; display: block; }';
       if (${rotate}) {
         css +=
-          '.reference-page-board { padding: 0 !important; }' +
+          '.reference-page-board { padding: 0 !important; background: transparent !important; border: 0 !important;' +
+          ' border-radius: 0 !important; overflow: visible !important; }' +
           '.reference-page-board svg { width: min(96vh, 130vw) !important; transform-origin: top left;' +
           ' transform: translateX(min(70vh, 96vw)) rotate(90deg); margin: 8px; }';
       }
