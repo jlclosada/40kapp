@@ -35,7 +35,7 @@ export interface LayoutData {
   measures: Measure[];
 }
 
-export const LAYOUTS = (raw as { layouts: LayoutData[] }).layouts;
+export const LAYOUTS = (raw as unknown as { layouts: LayoutData[] }).layouts;
 
 export function findLayout(a: ForceDisposition, b: ForceDisposition, option: LayoutOption): LayoutData | undefined {
   return LAYOUTS.find(
