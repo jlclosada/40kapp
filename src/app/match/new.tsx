@@ -3,14 +3,13 @@ import { useEffect, useRef, useState } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, ScrollView, Switch, Text, View, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DetachmentSelector, DispositionBadge } from '@/components/army';
-import { LayoutViewer } from '@/components/layout-viewer';
+import { LayoutPicker } from '@/components/layout-viewer';
 import { Button, Card, Chip, ChipGroup, colors, Input, Label, Muted, Screen, styles } from '@/components/ui';
 import { ALLEGIANCE_LABEL, availableDispositions, FACTIONS, getFaction, type Allegiance } from '@/data/factions';
 import {
   DEPLOYMENTS,
   FIXED_ELIGIBLE,
   getDisposition,
-  LAYOUT_OPTIONS,
   layoutLabel,
   primaryFor,
   TWISTS,
@@ -153,7 +152,7 @@ export default function NewMatch() {
   const [me, setMe] = useState<PlayerForm>(emptyPlayer());
   const [opp, setOpp] = useState<PlayerForm>(emptyPlayer());
   const [pointsLimit, setPointsLimit] = useState('2000');
-  const [layout, setLayout] = useState<LayoutOption | null>('A');
+  const [layout, setLayout] = useState<LayoutOption | null>(null);
   const [deployment, setDeployment] = useState<string | null>(null);
   const [twist, setTwist] = useState<string | null>(null);
   const [attacker, setAttacker] = useState<1 | 2 | null>(null);
@@ -385,14 +384,15 @@ export default function NewMatch() {
             <>
               <StepTitle
                 title="Layout"
-                subtitle={`${getDisposition(me.disposition)?.name} vs ${getDisposition(opp.disposition)?.name}: elige uno de los 3 layouts recomendados.`}
+                subtitle={`${getDisposition(me.disposition)?.name} vs ${getDisposition(opp.disposition)?.name}. Toca un plano para elegirlo, o ábrelo en grande para ver las medidas.`}
               />
-              <View style={[styles.chipRow, { justifyContent: 'center' }]}>
-                {LAYOUT_OPTIONS.map((o) => (
-                  <Chip key={o} label={`Layout ${o}`} selected={layout === o} onPress={() => setLayout(o)} />
-                ))}
-              </View>
-              {layout && <LayoutViewer a={me.disposition} b={opp.disposition} option={layout} />}
+              <LayoutPicker
+                a={me.disposition}
+                b={opp.disposition}
+                value={layout}
+                onSelect={setLayout}
+                onConfirm={() => go(5)}
+              />
             </>
           )}
 
