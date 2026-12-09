@@ -4,13 +4,28 @@ import { WebView } from 'react-native-webview';
 import { colors, Muted } from '@/components/ui';
 import { layoutUrl, type ForceDisposition, type LayoutOption } from '@/data/missions';
 
-// Oculta cabecera, pie y navegación de la página para dejar solo el plano.
-const CLEANUP = `
+// Deja en la página solo el plano (.reference-page-board), ocupando todo el ancho.
+// La web puede pintar el contenido tras cargar, así que se reintenta unos segundos.
+const ISOLATE_BOARD = `
   (function () {
-    var css = 'header, footer, nav { display: none !important; } body { background: #101114 !important; }';
-    var style = document.createElement('style');
-    style.innerHTML = css;
-    document.head.appendChild(style);
+    var tries = 0;
+    function isolate() {
+      var board = document.querySelector('.reference-page-board');
+      if (!board) {
+        if (tries++ < 50) setTimeout(isolate, 100);
+        return;
+      }
+      var clone = board.cloneNode(true);
+      document.body.innerHTML = '';
+      document.body.appendChild(clone);
+      var style = document.createElement('style');
+      style.innerHTML =
+        'html, body { margin: 0 !important; padding: 0 !important; background: #fff !important; }' +
+        '.reference-page-board { margin: 0 !important; padding: 8px !important; }' +
+        '.reference-page-board svg { width: 100% !important; height: auto !important; display: block; }';
+      document.head.appendChild(style);
+    }
+    isolate();
   })();
   true;
 `;
@@ -20,7 +35,7 @@ export function LayoutViewer({
   a,
   b,
   option,
-  height = 480,
+  height = 300,
 }: {
   a: ForceDisposition;
   b: ForceDisposition;
@@ -51,7 +66,7 @@ export function LayoutViewer({
           <WebView
             key={url}
             source={{ uri: url }}
-            injectedJavaScript={CLEANUP}
+            injectedJavaScript={ISOLATE_BOARD}
             onLoadStart={() => {
               setLoading(true);
               setFailed(false);
