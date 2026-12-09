@@ -48,7 +48,9 @@ export function LayoutFullscreen({
           {layout ? <BoardMap layout={layout} width={width - 16} rotated /> : <MissingLayout height={300} />}
         </ScrollView>
         <View style={{ padding: 12 }}>
-          <Muted>Medidas en pulgadas. Pellizca para hacer zoom.</Muted>
+          <Muted>
+            Medidas en pulgadas. Rojo: atacante · Azul: defensor · Ruinas oscuras: densas, claras: ligeras. Pellizca para hacer zoom.
+          </Muted>
           {onChoose && <Button title="Elegir este layout" onPress={onChoose} />}
         </View>
       </SafeAreaView>
@@ -83,7 +85,7 @@ function LayoutThumb({
       }}
     >
       <Pressable onPress={onPress} accessibilityLabel={`Elegir ${label}`}>
-        {layout ? <BoardMap layout={layout} width={mapWidth} /> : <MissingLayout height={(mapWidth * 44) / 60} />}
+        {layout ? <BoardMap layout={layout} width={mapWidth} showMeasures={false} /> : <MissingLayout height={(mapWidth * 44) / 60} />}
       </Pressable>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 10 }}>
         <Text style={[styles.text, { fontWeight: '700', color: selected ? colors.accent : colors.text }]}>
