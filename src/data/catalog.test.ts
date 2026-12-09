@@ -34,3 +34,14 @@ test('dispositions come from chosen detachments', () => {
   assert.equal(detachmentPointBudget(1000), 2);
 });
 
+
+test('todas las primarias de la matriz y todas las secundarias tienen ficha', async () => {
+  const { DISPOSITIONS, SECONDARIES, FIXED_ELIGIBLE } = await import('./missions.ts');
+  const { PRIMARY_CARDS, SECONDARY_CARDS } = await import('./mission-cards.ts');
+  const primaries = new Set(DISPOSITIONS.flatMap((d) => Object.values(d.primaryVs)));
+  assert.equal(primaries.size, 25);
+  for (const name of primaries) assert.ok(PRIMARY_CARDS[name]?.scoring.length, `falta ${name}`);
+  for (const name of SECONDARIES) assert.ok(SECONDARY_CARDS[name]?.scoring.length, `falta ${name}`);
+  for (const name of FIXED_ELIGIBLE) assert.equal(SECONDARY_CARDS[name].fixed, true);
+  assert.equal(Object.keys(SECONDARY_CARDS).length, SECONDARIES.length);
+});

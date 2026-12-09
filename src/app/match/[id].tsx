@@ -5,6 +5,7 @@ import { Button, Card, Chip, colors, Label, Muted, Picker, Screen, Stepper, styl
 import { getFaction } from '@/data/factions';
 import { DispositionBadge } from '@/components/army';
 import { LayoutViewer } from '@/components/layout-viewer';
+import { MissionInfoButton } from '@/components/mission-info';
 import { BATTLE_ROUNDS, SECONDARIES, type ForceDisposition, type LayoutOption } from '@/data/missions';
 import { CAPS, computeScore, resultFor, type ScoreBreakdown } from '@/lib/scoring';
 import { supabase } from '@/lib/supabase';
@@ -248,6 +249,7 @@ export default function MatchScreen() {
               <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', marginTop: 4 }}>
                 {p.force_disposition && <DispositionBadge id={p.force_disposition as ForceDisposition} selected />}
                 <Text style={styles.text}>{p.primary_mission ?? 'Principal sin elegir'}</Text>
+                <MissionInfoButton name={p.primary_mission} kind="primary" />
               </View>
             </View>
           ))}
@@ -280,7 +282,10 @@ export default function MatchScreen() {
                 {playerName(p)} · ronda {round}: {(roundScore?.primary ?? 0) + (roundScore?.secondary ?? 0)} PV
               </Text>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-                <Text style={styles.text}>Principal</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
+                  <Text style={styles.text} numberOfLines={1}>Principal{p.primary_mission ? ` · ${p.primary_mission}` : ''}</Text>
+                  <MissionInfoButton name={p.primary_mission} kind="primary" />
+                </View>
                 {finished ? (
                   <Text style={styles.text}>{primary}</Text>
                 ) : (
@@ -293,8 +298,9 @@ export default function MatchScreen() {
                 <>
                   {mySecs.map((s) => (
                     <View key={s.id} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
-                      <Pressable onLongPress={() => !finished && removeSecondary(s)} style={{ flex: 1 }}>
+                      <Pressable onLongPress={() => !finished && removeSecondary(s)} style={{ flex: 1, flexDirection: 'row', alignItems: 'center' }}>
                         <Text style={styles.text}>{s.card}</Text>
+                        <MissionInfoButton name={s.card} kind="secondary" />
                       </Pressable>
                       {finished ? <Text style={styles.text}>{s.vp}</Text> : <Stepper value={s.vp} onChange={(v) => setSecondaryVp(s, v)} />}
                     </View>
@@ -315,7 +321,10 @@ export default function MatchScreen() {
                   {hand(p).map((s) => (
                     <View key={s.id} style={[styles.card, { padding: 10, marginBottom: 8 }]}>
                       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                        <Text style={[styles.text, { fontWeight: '700', flex: 1 }]}>{s.card}</Text>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
+                          <Text style={[styles.text, { fontWeight: '700', flexShrink: 1 }]}>{s.card}</Text>
+                          <MissionInfoButton name={s.card} kind="secondary" />
+                        </View>
                         {!finished && <Stepper value={s.vp} onChange={(v) => setSecondaryVp(s, v)} />}
                       </View>
                       {!finished && (
@@ -339,9 +348,12 @@ export default function MatchScreen() {
                       onLongPress={() => !finished && reopenCard(s)}
                       style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 4 }}
                     >
-                      <Text style={[styles.text, s.outcome === 'discarded' && { color: colors.muted, textDecorationLine: 'line-through' }]}>
-                        {s.card}
-                      </Text>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
+                        <Text style={[styles.text, s.outcome === 'discarded' && { color: colors.muted, textDecorationLine: 'line-through' }]}>
+                          {s.card}
+                        </Text>
+                        <MissionInfoButton name={s.card} kind="secondary" />
+                      </View>
                       <Text style={[styles.text, { color: s.outcome === 'scored' ? colors.accent : colors.muted }]}>
                         {s.outcome === 'scored' ? `+${s.vp}` : 'descartada'}
                       </Text>
