@@ -95,6 +95,36 @@ export default function MatchScreen() {
     setSecondaries((ss) => [...ss, data as SecondaryScore]);
   }
 
+  const hand = (p: MatchPlayer) => secondaries.filter((s) => s.match_player_id === p.id && s.outcome === 'active');
+
+  /** Roba cartas tácticas al azar hasta tener 2 en la mano (sin repetir cartas ya robadas). */
+  async function drawCards(p: MatchPlayer) {
+    const used = new Set(secondaries.filter((s) => s.match_player_id === p.id).map((s) => s.card));
+    const deck = SECONDARIES.filter((c) => !used.has(c));
+    const n = Math.min(2 - hand(p).length, deck.length);
+    if (n <= 0) return Alert.alert('Mazo vacío', 'No quedan cartas secundarias por robar.');
+    const picks = [...deck].sort(() => Math.random() - 0.5).slice(0, n);
+    const { data, error } = await supabase
+      .from('secondary_scores')
+      .insert(picks.map((card) => ({ match_player_id: p.id, round, card, vp: 0, outcome: 'active' })))
+      .select();
+    if (error) return Alert.alert('Error', error.message);
+    setSecondaries((ss) => [...ss, ...((data as SecondaryScore[]) ?? [])]);
+  }
+
+  async function resolveCard(s: SecondaryScore, outcome: 'scored' | 'discarded') {
+    const patch = { outcome, round, vp: outcome === 'scored' ? s.vp : 0 };
+    setSecondaries((ss) => ss.map((x) => (x.id === s.id ? { ...x, ...patch } : x)));
+    const { error } = await supabase.from('secondary_scores').update(patch).eq('id', s.id);
+    if (error) Alert.alert('Error', error.message);
+  }
+
+  async function reopenCard(s: SecondaryScore) {
+    const patch = { outcome: 'active' as const, vp: 0 };
+    setSecondaries((ss) => ss.map((x) => (x.id === s.id ? { ...x, ...patch } : x)));
+    await supabase.from('secondary_scores').update(patch).eq('id', s.id);
+  }
+
   async function setSecondaryVp(s: SecondaryScore, vp: number) {
     setSecondaries((ss) => ss.map((x) => (x.id === s.id ? { ...x, vp } : x)));
     const { error } = await supabase.from('secondary_scores').update({ vp }).eq('id', s.id);
@@ -159,7 +189,7 @@ export default function MatchScreen() {
 
   return (
     <Screen>
-      <Stack.Screen options={{ title: match.deployment ?? 'Partida' }} />
+      <Stack.Screen options={{ title: 'Partida' }} />
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 48 }}>
         {/* Marcador */}
         <Card>
@@ -189,9 +219,7 @@ export default function MatchScreen() {
         <Card>
           <Label>Misión</Label>
           <Muted>
-            {match.points_limit} pts · {match.deployment ?? 'Sin despliegue'}
-            {match.twist ? ` · Twist: ${match.twist}` : ''}
-            {match.terrain_layout ? ` · ${match.terrain_layout}` : ''}
+            {match.points_limit} pts{match.terrain_layout ? ` · ${match.terrain_layout}` : ''}
           </Muted>
           {players[0]?.force_disposition && players[1]?.force_disposition && (
             <>
@@ -213,7 +241,7 @@ export default function MatchScreen() {
             <View key={p.id} style={{ marginTop: 8 }}>
               <Text style={styles.text}>
                 {playerName(p)}
-                {p.role ? ` (${p.role === 'attacker' ? 'Atacante' : 'Defensor'})` : ''}
+                {p.deploys_first ? ' · despliega primero' : ''}
                 {p.first_turn ? ' · 1er turno' : ''}
               </Text>
               <Muted>{p.detachments?.length ? p.detachments.join(', ') : (p.detachment ?? 'Sin destacamento')}</Muted>
@@ -221,9 +249,6 @@ export default function MatchScreen() {
                 {p.force_disposition && <DispositionBadge id={p.force_disposition as ForceDisposition} selected />}
                 <Text style={styles.text}>{p.primary_mission ?? 'Principal sin elegir'}</Text>
               </View>
-              <Muted>
-                Secundarias: {p.secondary_mode === 'fixed' ? `Fijas (${p.fixed_secondaries.join(', ')})` : p.secondary_mode === 'tactical' ? 'Tácticas' : '—'}
-              </Muted>
             </View>
           ))}
           <Pressable onPress={() => setShowLists((v) => !v)} style={{ marginTop: 10 }}>
@@ -248,10 +273,6 @@ export default function MatchScreen() {
         {players.map((p) => {
           const primary = rounds.find((r) => r.match_player_id === p.id && r.round === round)?.primary_vp ?? 0;
           const mySecs = secondaries.filter((s) => s.match_player_id === p.id && s.round === round);
-          const cardOptions = (p.secondary_mode === 'fixed' ? p.fixed_secondaries : [...SECONDARIES]).map((c) => ({
-            value: c,
-            label: c,
-          }));
           const roundScore = scores[p.id]?.rounds.find((r) => r.round === round);
           return (
             <Card key={p.id}>
@@ -268,40 +289,67 @@ export default function MatchScreen() {
               </View>
 
               <Label>Secundarias</Label>
-              {mySecs.map((s) => (
-                <View key={s.id} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
-                  <Pressable onLongPress={() => !finished && removeSecondary(s)} style={{ flex: 1 }}>
-                    <Text style={[styles.text, s.outcome === 'discarded' && { color: colors.muted, textDecorationLine: 'line-through' }]}>
-                      {s.card}
-                    </Text>
-                  </Pressable>
-                  {s.outcome === 'scored' &&
-                    (finished ? (
-                      <Text style={styles.text}>{s.vp}</Text>
-                    ) : (
-                      <Stepper value={s.vp} onChange={(v) => setSecondaryVp(s, v)} />
-                    ))}
-                </View>
-              ))}
-              {!finished && (
+              {p.secondary_mode === 'fixed' ? (
                 <>
-                  <Picker
-                    label="Puntuar secundaria"
-                    placeholder="Añadir carta puntuada…"
-                    value={null}
-                    options={cardOptions}
-                    onChange={(c) => addSecondary(p, c, 'scored')}
-                  />
-                  {p.secondary_mode === 'tactical' && (
+                  {mySecs.map((s) => (
+                    <View key={s.id} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+                      <Pressable onLongPress={() => !finished && removeSecondary(s)} style={{ flex: 1 }}>
+                        <Text style={styles.text}>{s.card}</Text>
+                      </Pressable>
+                      {finished ? <Text style={styles.text}>{s.vp}</Text> : <Stepper value={s.vp} onChange={(v) => setSecondaryVp(s, v)} />}
+                    </View>
+                  ))}
+                  {!finished && (
                     <Picker
-                      label="Descartar táctica"
-                      placeholder="Registrar descarte…"
+                      label="Puntuar secundaria fija"
+                      placeholder="Añadir carta puntuada…"
                       value={null}
-                      options={cardOptions}
-                      onChange={(c) => addSecondary(p, c, 'discarded')}
+                      options={p.fixed_secondaries.map((c) => ({ value: c, label: c }))}
+                      onChange={(c) => addSecondary(p, c, 'scored')}
                     />
                   )}
-                  <Muted>Mantén pulsada una carta para quitarla.</Muted>
+                </>
+              ) : (
+                <>
+                  {/* Mano: cartas tácticas robadas y aún sin resolver */}
+                  {hand(p).map((s) => (
+                    <View key={s.id} style={[styles.card, { padding: 10, marginBottom: 8 }]}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                        <Text style={[styles.text, { fontWeight: '700', flex: 1 }]}>{s.card}</Text>
+                        {!finished && <Stepper value={s.vp} onChange={(v) => setSecondaryVp(s, v)} />}
+                      </View>
+                      {!finished && (
+                        <View style={{ flexDirection: 'row', gap: 8, marginTop: 6 }}>
+                          <View style={{ flex: 1 }}>
+                            <Button title={`Conseguida (+${s.vp})`} onPress={() => resolveCard(s, 'scored')} disabled={s.vp === 0} />
+                          </View>
+                          <View style={{ flex: 1 }}>
+                            <Button variant="secondary" title="Descartar" onPress={() => resolveCard(s, 'discarded')} />
+                          </View>
+                        </View>
+                      )}
+                    </View>
+                  ))}
+                  {!finished && hand(p).length < 2 && (
+                    <Button variant="secondary" title={`🂠 Robar ${2 - hand(p).length} carta${hand(p).length === 1 ? '' : 's'}`} onPress={() => drawCards(p)} />
+                  )}
+                  {mySecs.filter((s) => s.outcome !== 'active').map((s) => (
+                    <Pressable
+                      key={s.id}
+                      onLongPress={() => !finished && reopenCard(s)}
+                      style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 4 }}
+                    >
+                      <Text style={[styles.text, s.outcome === 'discarded' && { color: colors.muted, textDecorationLine: 'line-through' }]}>
+                        {s.card}
+                      </Text>
+                      <Text style={[styles.text, { color: s.outcome === 'scored' ? colors.accent : colors.muted }]}>
+                        {s.outcome === 'scored' ? `+${s.vp}` : 'descartada'}
+                      </Text>
+                    </Pressable>
+                  ))}
+                  {!finished && mySecs.some((s) => s.outcome !== 'active') && (
+                    <Muted>Mantén pulsada una carta resuelta para devolverla a la mano.</Muted>
+                  )}
                 </>
               )}
             </Card>

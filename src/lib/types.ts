@@ -41,6 +41,7 @@ export interface MatchPlayer {
   fixed_secondaries: string[];
   battle_ready: boolean;
   first_turn: boolean;
+  deploys_first: boolean;
   total_vp: number | null;
   result: MatchResult | null;
   profile?: Pick<Profile, 'username' | 'display_name'> | null;
@@ -60,7 +61,7 @@ export interface SecondaryScore {
   round: number;
   card: string;
   vp: number;
-  outcome: 'scored' | 'discarded';
+  outcome: 'active' | 'scored' | 'discarded';
 }
 
 export function playerName(p: Pick<MatchPlayer, 'guest_name' | 'profile'>): string {
