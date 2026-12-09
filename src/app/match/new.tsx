@@ -188,8 +188,8 @@ export default function NewMatch() {
       if (m) setMe(m);
       const t = fromEntry(theirs);
       if (t && theirs) {
-        setOpp({ ...t, userId: theirs.user_id, username: theirs.profile?.username ?? '' });
-        setLookup('found');
+        setOpp({ ...t, userId: theirs.user_id, username: theirs.profile?.username ?? theirs.guest_name ?? '' });
+        setLookup(theirs.user_id ? 'found' : 'guest');
       }
       const pl = String(p.round?.tournament?.points_limit ?? '');
       if ((POINT_PRESETS as readonly string[]).includes(pl)) setPointsLimit(pl as (typeof POINT_PRESETS)[number]);

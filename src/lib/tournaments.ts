@@ -28,7 +28,9 @@ export interface Team {
 export interface Entry {
   id: string;
   tournament_id: string;
-  user_id: string;
+  /** null si es un jugador sin cuenta inscrito por su capitán. */
+  user_id: string | null;
+  guest_name: string | null;
   team_id: string | null;
   faction: string | null;
   detachment: string | null;
@@ -92,7 +94,7 @@ export async function loadTournament(id: string): Promise<TournamentData | null>
 }
 
 export const entryName = (e: Entry | undefined) =>
-  e?.profile?.display_name || e?.profile?.username || 'Jugador';
+  e?.profile?.display_name || e?.profile?.username || e?.guest_name || 'Jugador';
 
 /** Resultado de un emparejamiento de equipos: suma de PV de sus mesas (null si falta alguna). */
 export function teamPairingVp(p: Pairing, boards: Pairing[]): { a: number | null; b: number | null } {
