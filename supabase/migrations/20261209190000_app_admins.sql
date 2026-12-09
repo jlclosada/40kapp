@@ -18,5 +18,10 @@ drop policy "tournaments insert" on public.tournaments;
 create policy "tournaments insert" on public.tournaments for insert to authenticated
   with check (organizer_id = auth.uid() and public.is_app_admin());
 
--- Sin equipos repetidos con el mismo nombre en un torneo.
+-- Sin equipos repetidos con el mismo nombre en un torneo (los ya repetidos se renombran "Nombre (2)").
+with d as (
+  select id, row_number() over (partition by tournament_id, lower(trim(name)) order by id) as n
+  from public.tournament_teams
+)
+update public.tournament_teams t set name = trim(t.name) || ' (' || d.n || ')' from d where d.id = t.id and d.n > 1;
 create unique index tournament_teams_unique_name on public.tournament_teams (tournament_id, lower(trim(name)));
