@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Alert, Pressable, Text, View } from 'react-native';
 import { colors, Label, Muted, styles } from '@/components/ui';
 import { detachmentPointBudget, detachmentsFor, getDetachment } from '@/data/factions';
@@ -54,6 +55,9 @@ export function DetachmentSelector({
   const all = detachmentsFor(factionId);
   const budget = detachmentPointBudget(pointsLimit);
   const used = value.reduce((s, n) => s + (getDetachment(factionId, n)?.dp ?? 0), 0);
+  // Una vez elegido, la lista se pliega para no ocupar pantalla; se despliega al tocar el resumen.
+  const [open, setOpen] = useState(false);
+  const expanded = open || value.length === 0;
 
   function toggle(name: string, dp: number) {
     if (value.includes(name)) return onChange(value.filter((x) => x !== name));
@@ -61,9 +65,34 @@ export function DetachmentSelector({
       return Alert.alert('Detachment Points', `Este destacamento cuesta ${dp} DP y solo te quedan ${budget - used} de ${budget}.`);
     }
     onChange([...value, name]);
+    setOpen(false);
   }
 
   if (!factionId) return null;
+  if (!expanded) {
+    return (
+      <View style={{ marginBottom: 12 }}>
+        <Label>
+          Destacamentos · {used}/{budget} DP
+        </Label>
+        <Pressable
+          onPress={() => setOpen(true)}
+          style={[styles.row, { flexDirection: 'row', alignItems: 'center', backgroundColor: '#2a2410', borderRadius: 8 }]}
+          accessibilityLabel="Cambiar destacamentos"
+        >
+          <View style={{ flex: 1 }}>
+            {value.map((n) => (
+              <View key={n} style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <Text style={{ color: colors.accent, fontSize: 15, flex: 1 }}>✓ {n}</Text>
+                <DispositionDots ids={getDetachment(factionId, n)?.dispositions ?? []} />
+              </View>
+            ))}
+          </View>
+          <Text style={{ color: colors.accent, marginLeft: 10 }}>{used < budget ? 'Añadir / cambiar' : 'Cambiar'}</Text>
+        </Pressable>
+      </View>
+    );
+  }
   return (
     <View style={{ marginBottom: 12 }}>
       <Label>
@@ -91,6 +120,11 @@ export function DetachmentSelector({
         );
       })}
       <Muted>Los puntos de color indican las Force Dispositions que concede cada destacamento.</Muted>
+      {value.length > 0 && (
+        <Pressable onPress={() => setOpen(false)} style={{ paddingVertical: 8 }}>
+          <Text style={{ color: colors.accent }}>Listo</Text>
+        </Pressable>
+      )}
     </View>
   );
 }
