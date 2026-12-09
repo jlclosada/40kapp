@@ -88,13 +88,30 @@ export function primaryFor(mine: ForceDisposition, theirs: ForceDisposition): st
 }
 
 /**
- * Layouts de escenografía recomendados para cada cruce de dispositions (de Battlemaster).
- * Los planos se consultan en gdmissions.app; la app guarda cuál se eligió.
+ * Layouts de escenografía del Event Companion de 11ª: 3 (A, B, C) por cada cruce de dispositions.
+ * Los planos con medidas se muestran desde rapidingress.com (no se copian a la app).
  */
-export const LAYOUT_OPTIONS = ['1', '2', '3'] as const;
+export const LAYOUT_OPTIONS = ['A', 'B', 'C'] as const;
+export type LayoutOption = (typeof LAYOUT_OPTIONS)[number];
 
-export function layoutUrl(mine: ForceDisposition, theirs: ForceDisposition): string {
-  return `https://gdmissions.app/11th/layouts/${mine}/${theirs}`;
+const CODE: Record<ForceDisposition, string> = {
+  'take-and-hold': 'th',
+  'purge-the-foe': 'pf',
+  disruption: 'di',
+  reconnaissance: 're',
+  'priority-assets': 'pa',
+};
+
+// Orden de los códigos en las direcciones de rapidingress (uno por cruce, sin importar quién es quién).
+const PAIR_SLUGS = ['thth', 'pfth', 'dith', 'reth', 'path', 'pfpf', 'dipf', 'pfre', 'papf', 'didi', 'dire', 'dipa', 'rere', 'pare', 'papa'];
+
+export function layoutSlug(a: ForceDisposition, b: ForceDisposition): string {
+  const want = [CODE[a], CODE[b]].sort().join();
+  return PAIR_SLUGS.find((s) => [s.slice(0, 2), s.slice(2)].sort().join() === want)!;
+}
+
+export function layoutUrl(a: ForceDisposition, b: ForceDisposition, option: LayoutOption = 'A'): string {
+  return `https://rapidingress.com/40k-layout-reference/${layoutSlug(a, b)}${option.toLowerCase()}`;
 }
 
 export function layoutLabel(a: ForceDisposition, b: ForceDisposition, option: string): string {

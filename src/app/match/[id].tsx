@@ -1,10 +1,11 @@
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, ScrollView, Text, View } from 'react-native';
 import { Button, Card, Chip, colors, Label, Muted, Picker, Screen, Stepper, styles } from '@/components/ui';
 import { getFaction } from '@/data/factions';
 import { DispositionBadge } from '@/components/army';
-import { BATTLE_ROUNDS, layoutUrl, SECONDARIES, type ForceDisposition } from '@/data/missions';
+import { LayoutViewer } from '@/components/layout-viewer';
+import { BATTLE_ROUNDS, SECONDARIES, type ForceDisposition, type LayoutOption } from '@/data/missions';
 import { CAPS, computeScore, resultFor, type ScoreBreakdown } from '@/lib/scoring';
 import { supabase } from '@/lib/supabase';
 import { playerName, type Match, type MatchPlayer, type RoundScore, type SecondaryScore } from '@/lib/types';
@@ -17,6 +18,7 @@ export default function MatchScreen() {
   const [secondaries, setSecondaries] = useState<SecondaryScore[]>([]);
   const [round, setRound] = useState(1);
   const [showLists, setShowLists] = useState(false);
+  const [showLayout, setShowLayout] = useState(false);
 
   const load = useCallback(async () => {
     const { data: m } = await supabase.from('matches').select('*').eq('id', id).single();
@@ -192,15 +194,20 @@ export default function MatchScreen() {
             {match.terrain_layout ? ` · ${match.terrain_layout}` : ''}
           </Muted>
           {players[0]?.force_disposition && players[1]?.force_disposition && (
-            <Pressable
-              onPress={() =>
-                Linking.openURL(
-                  layoutUrl(players[0].force_disposition as ForceDisposition, players[1].force_disposition as ForceDisposition),
-                )
-              }
-            >
-              <Text style={{ color: colors.accent, marginTop: 6 }}>Ver plano del layout</Text>
-            </Pressable>
+            <>
+              <Pressable onPress={() => setShowLayout((v) => !v)}>
+                <Text style={{ color: colors.accent, marginTop: 8 }}>{showLayout ? 'Ocultar layout' : 'Ver layout'}</Text>
+              </Pressable>
+              {showLayout && (
+                <View style={{ marginTop: 8 }}>
+                  <LayoutViewer
+                    a={players[0].force_disposition as ForceDisposition}
+                    b={players[1].force_disposition as ForceDisposition}
+                    option={(match.terrain_layout?.match(/Layout ([ABC])$/)?.[1] ?? 'A') as LayoutOption}
+                  />
+                </View>
+              )}
+            </>
           )}
           {players.map((p) => (
             <View key={p.id} style={{ marginTop: 8 }}>
