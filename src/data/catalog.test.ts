@@ -58,9 +58,14 @@ test('los PV se suman solos a partir de las condiciones marcadas', async () => {
   assert.equal(vpFromDetail(id, { 3: 1 }, 4), 0);
   assert.equal(vpFromDetail(id, { 3: 1 }, 5), 5);
   // Alternativas: solo una por turno
-  assert.equal(allowedMax(id, 2, { 1: 1 }), 0);
+  assert.equal(allowedMax(id, '2', { 1: 1 }), 0);
   const rs = PRIMARY_CARDS['Reconnaissance Sweep'];
-  assert.equal(allowedMax(rs, 1, { 0: 1 }), 1); // final de cualquier turno: una en cada turno
+  // Final de cualquier turno: se marca por separado en tu turno y en el del rival
+  assert.equal(allowedMax(rs, '1', { 0: 1 }), 0);
+  assert.equal(allowedMax(rs, '1b', { 0: 1 }), 1);
+  assert.equal(vpFromDetail(rs, { 0: 1, '1b': 1 }, 1), 9);
+  const meat = PRIMARY_CARDS.Meatgrinder;
+  assert.equal(vpFromDetail(meat, { 0: 1, '0b': 1, 1: 1 }, 2), 10);
   // Secundarias: modo y máximo de la carta
   const bid = SECONDARY_CARDS['Bring It Down'];
   assert.equal(vpFromDetail(bid, { 0: 2 }, 2, 'fixed'), 5);

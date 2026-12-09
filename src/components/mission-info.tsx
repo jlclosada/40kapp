@@ -4,12 +4,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button, colors, Stepper, styles } from '@/components/ui';
 import {
   allowedMax,
+  isEndOfBattle,
   primaryCard,
   ruleMax,
   rulesFor,
   secondaryCard,
   type MissionCard,
   type RuleDetail,
+  type ScoringRule,
 } from '@/data/mission-cards';
 
 /** Botón "ⓘ" que abre la ficha de una misión principal o secundaria. */
@@ -107,7 +109,9 @@ function Bullet({ text }: { text: string }) {
 
 /**
  * Condiciones de una misión en la ronda actual, para marcar lo conseguido.
- * Una casilla si solo se cumple una vez; un contador si se cuenta por objetivos/unidades o en ambos turnos.
+ * Con `byTurn` (primaria) se separan en tu turno, turno del rival y fin de la batalla:
+ * las de "final de cualquier turno" salen en los dos turnos.
+ * Una casilla si se cumple o no; un contador si se cuenta por objetivos/unidades.
  */
 export function RuleChecklist({
   card,
@@ -116,6 +120,7 @@ export function RuleChecklist({
   detail,
   onChange,
   disabled,
+  byTurn,
 }: {
   card: MissionCard;
   round: number;
@@ -123,67 +128,99 @@ export function RuleChecklist({
   detail: RuleDetail;
   onChange: (detail: RuleDetail) => void;
   disabled?: boolean;
+  byTurn?: boolean;
 }) {
   const rules = rulesFor(card, round, mode);
   if (rules.length === 0) return <Text style={styles.muted}>Esta misión no puntúa en la ronda {round}.</Text>;
-  const set = (index: number, n: number) => {
-    const next: RuleDetail = { ...detail, [index]: n };
-    if (!n) delete next[index];
+  const set = (key: string, n: number) => {
+    const next: RuleDetail = { ...detail, [key]: n };
+    if (!n) delete next[key];
     onChange(next);
   };
+  const row = (key: string, rule: ScoringRule) => (
+    <RuleRow key={key} rule={rule} n={detail[key] ?? 0} max={allowedMax(card, key, detail)} disabled={disabled} onSet={(n) => set(key, n)} />
+  );
+
+  if (!byTurn) return <View style={{ gap: 6 }}>{rules.map(({ index, rule }) => row(`${index}`, rule))}</View>;
+
+  const mine = rules.filter(({ rule }) => !isEndOfBattle(rule));
+  const theirs = rules.filter(({ rule }) => rule.anyTurn);
+  const end = rules.filter(({ rule }) => isEndOfBattle(rule));
+  return (
+    <View style={{ gap: 10 }}>
+      {mine.length > 0 && (
+        <TurnSection title="Tu turno">{mine.map(({ index, rule }) => row(`${index}`, rule))}</TurnSection>
+      )}
+      {theirs.length > 0 && (
+        <TurnSection title="Turno del rival">{theirs.map(({ index, rule }) => row(`${index}b`, rule))}</TurnSection>
+      )}
+      {end.length > 0 && (
+        <TurnSection title="Fin de la batalla">{end.map(({ index, rule }) => row(`${index}`, rule))}</TurnSection>
+      )}
+    </View>
+  );
+}
+
+function TurnSection({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <View style={{ gap: 6 }}>
-      {rules.map(({ index, rule }) => {
-        const n = detail[index] ?? 0;
-        const max = allowedMax(card, index, detail);
-        const counter = ruleMax(rule) > 1;
-        return (
-          <View key={index} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            {counter ? null : (
-              <Pressable
-                disabled={disabled || (!n && max === 0)}
-                onPress={() => set(index, n ? 0 : 1)}
-                hitSlop={6}
-                accessibilityRole="checkbox"
-                accessibilityState={{ checked: !!n }}
-                style={{
-                  width: 26,
-                  height: 26,
-                  borderRadius: 6,
-                  borderWidth: 2,
-                  borderColor: n ? colors.accent : max === 0 ? colors.border : colors.muted,
-                  backgroundColor: n ? colors.accent : 'transparent',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                {n ? <Text style={{ color: colors.bg, fontWeight: '900' }}>✓</Text> : null}
-              </Pressable>
-            )}
-            <Pressable
-              style={{ flex: 1 }}
-              disabled={disabled || counter || (!n && max === 0)}
-              onPress={() => set(index, n ? 0 : 1)}
-            >
-              <Text style={[styles.text, { fontSize: 13 }, !n && max === 0 && { color: colors.muted }]}>{rule.text}</Text>
-              {counter && (
-                <Text style={[styles.muted, { fontSize: 12 }]}>
-                  {rule.per ? `${rule.vp} PV por ${rule.per}` : `${rule.vp} PV cada vez (tu turno y el del rival)`}
-                </Text>
-              )}
-            </Pressable>
-            {counter &&
-              (disabled ? (
-                <Text style={styles.text}>×{n}</Text>
-              ) : (
-                <Stepper value={n} max={Math.max(n, max)} onChange={(v) => set(index, Math.min(v, Math.max(n, max)))} />
-              ))}
-            <Text style={{ color: n ? colors.accent : colors.muted, width: 34, textAlign: 'right', fontWeight: '700' }}>
-              {n ? `+${n * rule.vp}` : ''}
-            </Text>
-          </View>
-        );
-      })}
+      <Text style={{ color: colors.muted, fontSize: 12, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5 }}>{title}</Text>
+      {children}
+    </View>
+  );
+}
+
+function RuleRow({
+  rule,
+  n,
+  max,
+  disabled,
+  onSet,
+}: {
+  rule: ScoringRule;
+  n: number;
+  max: number;
+  disabled?: boolean;
+  onSet: (n: number) => void;
+}) {
+  const counter = ruleMax(rule) > 1;
+  const blocked = !n && max === 0;
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+      {!counter && (
+        <Pressable
+          disabled={disabled || blocked}
+          onPress={() => onSet(n ? 0 : 1)}
+          hitSlop={6}
+          accessibilityRole="checkbox"
+          accessibilityState={{ checked: !!n }}
+          style={{
+            width: 26,
+            height: 26,
+            borderRadius: 6,
+            borderWidth: 2,
+            borderColor: n ? colors.accent : blocked ? colors.border : colors.muted,
+            backgroundColor: n ? colors.accent : 'transparent',
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          {n ? <Text style={{ color: colors.bg, fontWeight: '900' }}>✓</Text> : null}
+        </Pressable>
+      )}
+      <Pressable style={{ flex: 1 }} disabled={disabled || counter || blocked} onPress={() => onSet(n ? 0 : 1)}>
+        <Text style={[styles.text, { fontSize: 13 }, blocked && { color: colors.muted }]}>{rule.text}</Text>
+        {counter && <Text style={[styles.muted, { fontSize: 12 }]}>{`${rule.vp} PV por ${rule.per ?? 'vez'}`}</Text>}
+      </Pressable>
+      {counter &&
+        (disabled ? (
+          <Text style={styles.text}>×{n}</Text>
+        ) : (
+          <Stepper value={n} max={Math.max(n, max)} onChange={(v) => onSet(Math.min(v, Math.max(n, max)))} />
+        ))}
+      <Text style={{ color: n ? colors.accent : colors.muted, width: 34, textAlign: 'right', fontWeight: '700' }}>
+        {n ? `+${n * rule.vp}` : ''}
+      </Text>
     </View>
   );
 }

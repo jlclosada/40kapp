@@ -290,8 +290,9 @@ export default function MatchScreen() {
           const primaryRow = rounds.find((r) => r.match_player_id === p.id && r.round === round);
           const primary = primaryRow?.primary_vp ?? 0;
           const pCard = primaryCard(p.primary_mission);
-          // Partidas antiguas con PV puestos a mano se siguen editando con el contador.
-          const useChecklist = !!pCard && (!!primaryRow?.primary_detail || primary === 0);
+          const useChecklist = !!pCard;
+          // Rondas antiguas con PV puestos a mano antes de existir las casillas.
+          const manualPrimary = !!pCard && !primaryRow?.primary_detail && primary > 0;
           const mySecs = secondaries.filter((s) => s.match_player_id === p.id && s.round === round);
           const roundScore = scores[p.id]?.rounds.find((r) => r.round === round);
           return (
@@ -314,9 +315,13 @@ export default function MatchScreen() {
               </View>
               {useChecklist && pCard && (
                 <View style={{ marginBottom: 12 }}>
+                  {manualPrimary && (
+                    <Muted>Esta ronda tenía {primary} PV puestos a mano. Al marcar las casillas se recalculan.</Muted>
+                  )}
                   <RuleChecklist
                     card={pCard}
                     round={round}
+                    byTurn
                     detail={primaryRow?.primary_detail ?? {}}
                     disabled={finished}
                     onChange={(d) => setPrimary(p, vpFromDetail(pCard, d, round), d)}

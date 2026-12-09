@@ -17,7 +17,7 @@ export interface ScoringRule {
   vp: number;
   /** Se cuenta por unidades: "objetivo", "unidad"… El jugador indica cuántos. */
   per?: string;
-  /** Máximo de veces/cantidad por ronda (por defecto 1, o 2 si `anyTurn`). */
+  /** Máximo de cantidad por turno (por defecto 1: una casilla). */
   max?: number;
   /** Puntúa al final de cualquier turno: puede cumplirse en tu turno y en el del rival. */
   anyTurn?: boolean;
@@ -540,23 +540,34 @@ export function rulesFor(
     .filter(({ rule }) => (rule.from ?? 1) <= round && round <= (rule.to ?? 5) && (!rule.mode || !mode || rule.mode === mode));
 }
 
-/** Cuántas veces/unidades puede marcarse una condición en una ronda. */
+/** Cuántas veces/unidades puede marcarse una condición en un turno. */
 export function ruleMax(rule: ScoringRule): number {
-  return rule.max ?? (rule.anyTurn ? 2 : 1);
+  return rule.max ?? 1;
 }
 
-/** Tope de un grupo de reglas alternativas: una por turno. */
-function groupCap(rules: ScoringRule[]): number {
-  return rules.some((x) => x.anyTurn) ? 2 : 1;
+export function isEndOfBattle(rule: ScoringRule): boolean {
+  return rule.text.startsWith('Fin de la batalla');
 }
 
-/** Máximo que se puede marcar en una regla dado lo ya marcado en las de su grupo. */
-export function allowedMax(card: MissionCard, index: number, detail: RuleDetail): number {
+/**
+ * Claves en las que se guarda lo marcado: "3" = tu turno (o la única vez),
+ * "3b" = turno del rival, solo para las condiciones de "final de cualquier turno".
+ */
+export function keysFor(index: number, rule: ScoringRule): string[] {
+  return rule.anyTurn ? [`${index}`, `${index}b`] : [`${index}`];
+}
+
+/** Máximo que se puede marcar en una clave dado lo ya marcado en las alternativas de su grupo, en ese mismo turno. */
+export function allowedMax(card: MissionCard, key: string, detail: RuleDetail): number {
+  const index = parseInt(key, 10);
+  const suffix = key.endsWith('b') ? 'b' : '';
   const rule = card.scoring[index];
   if (!rule.group) return ruleMax(rule);
-  const siblings = card.scoring.map((x, i) => ({ x, i })).filter(({ x }) => x.group === rule.group);
-  const others = siblings.filter(({ i }) => i !== index).reduce((s, { i }) => s + (detail[i] ?? 0), 0);
-  return Math.min(ruleMax(rule), Math.max(0, groupCap(siblings.map((s) => s.x)) - others));
+  const others = card.scoring.reduce(
+    (sum, x, i) => (i !== index && x.group === rule.group ? sum + (detail[`${i}${suffix}`] ?? 0) : sum),
+    0,
+  );
+  return Math.min(ruleMax(rule), Math.max(0, 1 - others));
 }
 
 /** PV que suman las condiciones marcadas en una ronda (respetando máximos de la carta). */
@@ -569,8 +580,9 @@ export function vpFromDetail(
   if (!detail) return 0;
   let total = 0;
   for (const { index, rule } of rulesFor(card, round, mode)) {
-    const n = Math.max(0, Math.min(detail[index] ?? 0, ruleMax(rule)));
-    total += n * rule.vp;
+    for (const key of keysFor(index, rule)) {
+      total += Math.max(0, Math.min(detail[key] ?? 0, ruleMax(rule))) * rule.vp;
+    }
   }
   return card.max !== undefined ? Math.min(total, card.max) : total;
 }
