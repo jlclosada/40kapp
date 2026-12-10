@@ -1,7 +1,7 @@
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useMemo, useState } from 'react';
+import { type ComponentRef, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, Text, View } from 'react-native';
-import { Button, Card, Chip, colors, Label, Muted, Screen, Stepper, styles } from '@/components/ui';
+import { Button, Card, colors, Label, Muted, radius, Screen, Stepper, styles } from '@/components/ui';
 import { getFaction } from '@/data/factions';
 import { DispositionBadge } from '@/components/army';
 import { LayoutViewer } from '@/components/layout-viewer';
@@ -22,6 +22,14 @@ export default function MatchScreen() {
   const [round, setRound] = useState(1);
   const [showLists, setShowLists] = useState(false);
   const [showLayout, setShowLayout] = useState(false);
+  const [showMission, setShowMission] = useState(false);
+  const [showSummary, setShowSummary] = useState(false);
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+
+  // Al cambiar de pestaña, la pantalla vuelve arriba.
+  useEffect(() => {
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
+  }, [round, showSummary]);
 
   const load = useCallback(async () => {
     const { data: m } = await supabase.from('matches').select('*').eq('id', id).single();
@@ -39,7 +47,10 @@ export default function MatchScreen() {
     setPlayers((ps as MatchPlayer[]) ?? []);
     setRounds((rs as RoundScore[]) ?? []);
     setSecondaries((ss as SecondaryScore[]) ?? []);
-    if (m) setRound(m.current_round);
+    if (m) {
+      setRound(m.current_round);
+      if (m.status === 'finished') setShowSummary(true);
+    }
   }, [id]);
 
   useFocusEffect(
@@ -72,6 +83,8 @@ export default function MatchScreen() {
   }
 
   const finished = match.status === 'finished';
+  // La mano de cartas tácticas solo se juega en la ronda en curso.
+  const isCurrent = !finished && round === match.current_round;
 
   async function setPrimary(p: MatchPlayer, vp: number, detail?: RuleDetail) {
     vp = Math.min(vp, CAPS.primaryPerRound);
@@ -218,6 +231,7 @@ export default function MatchScreen() {
 
 
   async function goToRound(n: number) {
+    setShowSummary(false);
     setRound(n);
     if (!finished && n > match!.current_round) {
       await supabase.from('matches').update({ current_round: n }).eq('id', match!.id);
@@ -271,7 +285,7 @@ export default function MatchScreen() {
   return (
     <Screen>
       <Stack.Screen options={{ title: 'Partida' }} />
-      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 48 }}>
+      <ScrollView ref={scrollRef} stickyHeaderIndices={[1]} contentContainerStyle={{ padding: 16, paddingBottom: 48 }}>
         {/* Marcador */}
         <Card>
           <View style={{ flexDirection: 'row', justifyContent: 'space-around' }}>
@@ -296,9 +310,57 @@ export default function MatchScreen() {
           </View>
         </Card>
 
-        {/* Detalles de la misión */}
-        <Card>
-          <Label>Misión</Label>
+        {/* Pestañas: una por ronda y el resumen (fijas arriba al desplazar) */}
+        <View style={{ backgroundColor: colors.bg, paddingVertical: 8 }}>
+          <View style={{ flexDirection: 'row', backgroundColor: colors.card, borderRadius: radius.md, padding: 4 }}>
+            {Array.from({ length: BATTLE_ROUNDS }, (_, i) => i + 1).map((n) => {
+              const selected = !showSummary && round === n;
+              const locked = !finished && n > match.current_round + 1;
+              return (
+                <Pressable
+                  key={n}
+                  disabled={locked}
+                  onPress={() => goToRound(n)}
+                  style={{
+                    flex: 1,
+                    alignItems: 'center',
+                    paddingVertical: 8,
+                    borderRadius: radius.sm,
+                    backgroundColor: selected ? colors.accent : 'transparent',
+                  }}
+                >
+                  <Text style={{ color: selected ? colors.onAccent : locked ? colors.border : colors.text, fontWeight: '700' }}>
+                    R{n}
+                  </Text>
+                </Pressable>
+              );
+            })}
+            <Pressable
+              onPress={() => setShowSummary(true)}
+              style={{
+                flex: 1.6,
+                alignItems: 'center',
+                paddingVertical: 8,
+                borderRadius: radius.sm,
+                backgroundColor: showSummary ? colors.accent : 'transparent',
+              }}
+            >
+              <Text style={{ color: showSummary ? colors.onAccent : colors.text, fontWeight: '700' }}>Resumen</Text>
+            </Pressable>
+          </View>
+        </View>
+
+        {showSummary ? (
+          <>
+            <Summary players={players} scores={scores} secondaries={secondaries} finished={finished} />
+                    <Card>
+          <Pressable onPress={() => setShowMission((v) => !v)}>
+            <Text style={[styles.text, { fontWeight: '700' }]}>
+              {showMission ? '▾' : '▸'} Misión, layout y listas
+            </Text>
+          </Pressable>
+          {showMission && (
+          <>
           <Muted>
             {match.points_limit} pts{match.terrain_layout ? ` · ${match.terrain_layout}` : ''}
           </Muted>
@@ -346,15 +408,14 @@ export default function MatchScreen() {
                 <Text style={[styles.muted, { fontFamily: 'Courier' }]}>{p.army_list ?? 'Sin lista'}</Text>
               </View>
             ))}
+          </>
+          )}
         </Card>
-
-        {/* Selector de ronda */}
-        <View style={[styles.chipRow, { justifyContent: 'center' }]}>
-          {Array.from({ length: BATTLE_ROUNDS }, (_, i) => i + 1).map((n) => (
-            <Chip key={n} label={`Ronda ${n}`} selected={round === n} onPress={() => goToRound(n)} />
-          ))}
-        </View>
-
+            {!finished && <Button variant="danger" title="Terminar partida" onPress={confirmFinish} />}
+            {finished && <Button variant="secondary" title="Volver" onPress={() => router.back()} />}
+          </>
+        ) : (
+        <>
         {players.map((p) => {
           const primaryRow = rounds.find((r) => r.match_player_id === p.id && r.round === round);
           const primary = primaryRow?.primary_vp ?? 0;
@@ -446,7 +507,7 @@ export default function MatchScreen() {
               ) : (
                 <>
                   {/* Mano: cartas tácticas robadas y aún sin resolver */}
-                  {hand(p).map((s) => (
+                  {isCurrent && hand(p).map((s) => (
                     <View key={s.id} style={[styles.card, { padding: 10, marginBottom: 8 }]}>
                       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
                         <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
@@ -505,19 +566,19 @@ export default function MatchScreen() {
                       )}
                     </View>
                   ))}
-                  {!finished && hand(p).length > 0 && (
+                  {isCurrent && hand(p).length > 0 && (
                     <Muted>
                       Al final de tu turno, las cartas conseguidas puntúan y se descartan. Las que no consigas se quedan en la mano
                       para las siguientes rondas, o puedes descartar las que quieras (ganas 1 PM en total).
                     </Muted>
                   )}
-                  {!finished && !drewThisRound(p) && (
+                  {isCurrent && !drewThisRound(p) && (
                     <Button title={`Robar 2 cartas (ronda ${round})`} onPress={() => drawCards(p)} />
                   )}
                   {mySecs.filter((s) => s.outcome !== 'active').map((s) => (
                     <Pressable
                       key={s.id}
-                      onLongPress={() => !finished && reopenCard(s)}
+                      onLongPress={() => isCurrent && reopenCard(s)}
                       style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 4 }}
                     >
                       <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
@@ -537,7 +598,7 @@ export default function MatchScreen() {
                       </Text>
                     </Pressable>
                   ))}
-                  {!finished && mySecs.some((s) => s.outcome !== 'active') && (
+                  {isCurrent && mySecs.some((s) => s.outcome !== 'active') && (
                     <Muted>Mantén pulsada una carta resuelta para devolverla a la mano.</Muted>
                   )}
                 </>
@@ -546,14 +607,170 @@ export default function MatchScreen() {
           );
         })}
 
-        {!finished && (
-          <>
-            {round < BATTLE_ROUNDS && <Button title={`Pasar a la ronda ${round + 1}`} onPress={() => goToRound(round + 1)} />}
-            <Button variant="danger" title="Terminar partida" onPress={confirmFinish} />
-          </>
+        {!finished && round < BATTLE_ROUNDS && (
+          <Button title={`Pasar a la ronda ${round + 1}`} onPress={() => goToRound(round + 1)} />
         )}
-        {finished && <Button variant="secondary" title="Volver" onPress={() => router.back()} />}
+        {(finished || round === BATTLE_ROUNDS) && <Button title="Ver resumen" onPress={() => setShowSummary(true)} />}
+        <Card>
+          <Pressable onPress={() => setShowMission((v) => !v)}>
+            <Text style={[styles.text, { fontWeight: '700' }]}>
+              {showMission ? '▾' : '▸'} Misión, layout y listas
+            </Text>
+          </Pressable>
+          {showMission && (
+          <>
+          <Muted>
+            {match.points_limit} pts{match.terrain_layout ? ` · ${match.terrain_layout}` : ''}
+          </Muted>
+          {players[0]?.force_disposition && players[1]?.force_disposition && (
+            <>
+              <Pressable onPress={() => setShowLayout((v) => !v)}>
+                <Text style={{ color: colors.accent, marginTop: 8 }}>{showLayout ? 'Ocultar layout' : 'Ver layout'}</Text>
+              </Pressable>
+              {showLayout && (
+                <View style={{ marginTop: 8 }}>
+                  <LayoutViewer
+                    a={players[0].force_disposition as ForceDisposition}
+                    b={players[1].force_disposition as ForceDisposition}
+                    option={(match.terrain_layout?.match(/Layout ([ABC])$/)?.[1] ?? 'A') as LayoutOption}
+                  />
+                </View>
+              )}
+            </>
+          )}
+          {players.map((p) => (
+            <View key={p.id} style={{ marginTop: 10, flexDirection: 'row', gap: 10 }}>
+              <FactionIcon id={p.faction} size={40} />
+              <View style={{ flex: 1 }}>
+              <Text style={styles.text}>
+                {playerName(p)}
+                {p.deploys_first ? ' · despliega primero' : ''}
+                {p.first_turn ? ' · 1er turno' : ''}
+              </Text>
+              <Muted>{p.detachments?.length ? p.detachments.join(', ') : (p.detachment ?? 'Sin destacamento')}</Muted>
+              <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', marginTop: 4 }}>
+                {p.force_disposition && <DispositionBadge id={p.force_disposition as ForceDisposition} selected />}
+                <Text style={styles.text}>{p.primary_mission ?? 'Principal sin elegir'}</Text>
+                <MissionInfoButton name={p.primary_mission} kind="primary" />
+              </View>
+              </View>
+            </View>
+          ))}
+          <Pressable onPress={() => setShowLists((v) => !v)} style={{ marginTop: 10 }}>
+            <Text style={{ color: colors.accent }}>{showLists ? 'Ocultar listas' : 'Ver listas'}</Text>
+          </Pressable>
+          {showLists &&
+            players.map((p) => (
+              <View key={p.id} style={{ marginTop: 8 }}>
+                <Label>{playerName(p)}</Label>
+                <Text style={[styles.muted, { fontFamily: 'Courier' }]}>{p.army_list ?? 'Sin lista'}</Text>
+              </View>
+            ))}
+          </>
+          )}
+        </Card>
+        </>
+        )}
       </ScrollView>
     </Screen>
+  );
+}
+
+/** Resumen de la partida: puntos por ronda y secundarias puntuadas de cada jugador. */
+function Summary({
+  players,
+  scores,
+  secondaries,
+  finished,
+}: {
+  players: MatchPlayer[];
+  scores: Record<string, ScoreBreakdown>;
+  secondaries: SecondaryScore[];
+  finished: boolean;
+}) {
+  const [a, b] = players;
+  if (!a || !b) return null;
+  const sa = scores[a.id];
+  const sb = scores[b.id];
+  const roundOf = (sc: ScoreBreakdown | undefined, n: number) => sc?.rounds.find((r) => r.round === n);
+  const cell = { flex: 1, textAlign: 'center' as const };
+  return (
+    <>
+      <Card>
+        <Label>{finished ? 'Resultado final' : 'Resumen hasta ahora'}</Label>
+        <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 8 }}>
+          {[a, b].map((p, i) => (
+            <View key={p.id} style={{ flex: 1, alignItems: 'center' }}>
+              <FactionIcon id={p.faction} size={44} />
+              <Text style={[styles.text, { fontWeight: '700', marginTop: 6 }]} numberOfLines={1}>
+                {playerName(p)}
+              </Text>
+              <Text style={{ color: colors.accent, fontSize: 36, fontWeight: '800' }}>{(i === 0 ? sa : sb)?.total ?? 0}</Text>
+              {p.result && (
+                <Text style={{ color: p.result === 'win' ? colors.win : p.result === 'loss' ? colors.danger : colors.muted, fontWeight: '700' }}>
+                  {p.result === 'win' ? 'Victoria' : p.result === 'loss' ? 'Derrota' : 'Empate'}
+                </Text>
+              )}
+            </View>
+          ))}
+        </View>
+      </Card>
+
+      <Card>
+        <Label>Puntos por ronda</Label>
+        <View style={{ flexDirection: 'row', marginTop: 6, marginBottom: 4 }}>
+          <Text style={[styles.muted, { width: 56 }]} />
+          <Text style={[styles.muted, cell]} numberOfLines={1}>{playerName(a)}</Text>
+          <Text style={[styles.muted, cell]} numberOfLines={1}>{playerName(b)}</Text>
+        </View>
+        {Array.from({ length: BATTLE_ROUNDS }, (_, i) => i + 1).map((n) => {
+          const ra = roundOf(sa, n);
+          const rb = roundOf(sb, n);
+          const fmt = (r?: { primary: number; secondary: number }) =>
+            r ? `${r.primary + r.secondary}  (P${r.primary} · S${r.secondary})` : '–';
+          return (
+            <View key={n} style={{ flexDirection: 'row', paddingVertical: 6, borderTopWidth: 1, borderTopColor: colors.border }}>
+              <Text style={[styles.text, { width: 56, fontWeight: '700' }]}>R{n}</Text>
+              <Text style={[styles.text, cell]}>{fmt(ra)}</Text>
+              <Text style={[styles.text, cell]}>{fmt(rb)}</Text>
+            </View>
+          );
+        })}
+        {[
+          ['Primaria', sa?.primary, sb?.primary, `/${CAPS.primaryTotal}`],
+          ['Secund.', sa?.secondary, sb?.secondary, `/${CAPS.secondaryTotal}`],
+          ['Pintado', sa?.battleReady, sb?.battleReady, ''],
+        ].map(([label, va, vb, cap]) => (
+          <View key={label as string} style={{ flexDirection: 'row', paddingVertical: 6, borderTopWidth: 1, borderTopColor: colors.border }}>
+            <Text style={[styles.muted, { width: 56 }]}>{label}</Text>
+            <Text style={[styles.text, cell]}>{`${va ?? 0}${cap}`}</Text>
+            <Text style={[styles.text, cell]}>{`${vb ?? 0}${cap}`}</Text>
+          </View>
+        ))}
+      </Card>
+
+      <Card>
+        <Label>Secundarias conseguidas</Label>
+        {[a, b].map((p) => {
+          const scored = secondaries
+            .filter((s) => s.match_player_id === p.id && s.outcome === 'scored' && s.vp > 0)
+            .sort((x, y) => x.round - y.round);
+          return (
+            <View key={p.id} style={{ marginTop: 8 }}>
+              <Text style={[styles.text, { fontWeight: '700' }]}>{playerName(p)}</Text>
+              {scored.length === 0 && <Muted>Ninguna</Muted>}
+              {scored.map((s) => (
+                <View key={s.id} style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 2 }}>
+                  <Text style={styles.text}>
+                    R{s.round} · {s.card}
+                  </Text>
+                  <Text style={[styles.text, { color: colors.accent }]}>+{s.vp}</Text>
+                </View>
+              ))}
+            </View>
+          );
+        })}
+      </Card>
+    </>
   );
 }
