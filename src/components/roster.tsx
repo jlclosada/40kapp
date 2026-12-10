@@ -2,6 +2,7 @@ import { Pressable, Text, TextInput, View } from 'react-native';
 import { DetachmentSelector } from '@/components/army';
 import { colors, Label, Picker } from '@/components/ui';
 import { ALLEGIANCE_LABEL, FACTIONS, getFaction, type Allegiance } from '@/data/factions';
+import type { ArmyList } from '@/lib/lists';
 
 const ALLEGIANCES: Allegiance[] = ['imperium', 'chaos', 'xenos'];
 
@@ -66,6 +67,9 @@ export interface PlayerSlotValue {
   name: string;
   faction: string | null;
   detachments: string[];
+  /** Lista guardada elegida (y su texto). */
+  armyListId?: string | null;
+  armyRaw?: string | null;
 }
 
 /**
@@ -81,6 +85,9 @@ export function PlayerSlotCard({
   onChange,
   taken,
   pointsLimit,
+  lists,
+  playing,
+  onPlayingChange,
 }: {
   index: number;
   value: PlayerSlotValue;
@@ -91,7 +98,13 @@ export function PlayerSlotCard({
   onChange: (patch: Partial<PlayerSlotValue>) => void;
   taken: Set<string>;
   pointsLimit: number;
+  /** Listas guardadas del jugador: elegir una rellena facción y destacamentos. */
+  lists?: ArmyList[];
+  /** Equipos permanentes: si el jugador juega este torneo o queda de reserva. */
+  playing?: boolean;
+  onPlayingChange?: (v: boolean) => void;
 }) {
+  const bench = playing === false;
   const faction = getFaction(value.faction);
   const accent = faction ? ALLEGIANCE_COLOR[faction.allegiance] : colors.border;
   const name = fixedName ?? value.name.trim();
@@ -110,9 +123,10 @@ export function PlayerSlotCard({
         borderLeftColor: accent,
         marginTop: 10,
         overflow: 'hidden',
+        opacity: bench ? 0.55 : 1,
       }}
     >
-      <Pressable onPress={onToggle} style={{ flexDirection: 'row', alignItems: 'center', padding: 12, gap: 12 }}>
+      <Pressable onPress={bench ? undefined : onToggle} style={{ flexDirection: 'row', alignItems: 'center', padding: 12, gap: 12 }}>
         <View
           style={{
             width: 34,
@@ -146,10 +160,26 @@ export function PlayerSlotCard({
             </Text>
           )}
         </View>
-        <Text style={{ color: colors.muted, fontSize: 16 }}>{expanded ? '▴' : '▾'}</Text>
+        {onPlayingChange && (
+          <Pressable
+            onPress={() => onPlayingChange(bench)}
+            hitSlop={6}
+            style={{
+              paddingHorizontal: 10,
+              paddingVertical: 5,
+              borderRadius: 12,
+              backgroundColor: bench ? colors.cardAlt : colors.accentSoft,
+            }}
+          >
+            <Text style={{ color: bench ? colors.muted : colors.accent, fontSize: 12, fontWeight: '700' }}>
+              {bench ? 'Reserva' : 'Juega'}
+            </Text>
+          </Pressable>
+        )}
+        {!bench && <Text style={{ color: colors.muted, fontSize: 16 }}>{expanded ? '▴' : '▾'}</Text>}
       </Pressable>
 
-      {expanded && (
+      {expanded && !bench && (
         <View style={{ paddingHorizontal: 12, paddingBottom: 14, gap: 4, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 12 }}>
           {!fixedName && (
             <View style={{ marginBottom: 12 }}>
@@ -171,6 +201,23 @@ export function PlayerSlotCard({
             </View>
           )}
 
+          {lists && lists.length > 0 && (
+            <Picker
+              label="Lista guardada"
+              placeholder="Elegir una de sus listas…"
+              value={value.armyListId ?? null}
+              options={lists
+                .filter((l) => l.faction === value.faction || !taken.has(l.faction))
+                .map((l) => ({
+                  value: l.id,
+                  label: `${l.name} · ${getFaction(l.faction)?.name ?? l.faction}${l.points ? ` · ${l.points} pts` : ''}`,
+                }))}
+              onChange={(id) => {
+                const l = lists.find((x) => x.id === id);
+                if (l) onChange({ armyListId: l.id, armyRaw: l.raw, faction: l.faction, detachments: l.detachments });
+              }}
+            />
+          )}
           <Picker
             label="Facción"
             placeholder="Elegir facción…"
@@ -180,7 +227,7 @@ export function PlayerSlotCard({
               label: f.name,
               group: ALLEGIANCE_LABEL[f.allegiance],
             }))}
-            onChange={(id) => onChange({ faction: id, detachments: [] })}
+            onChange={(id) => onChange({ faction: id, detachments: [], armyListId: null, armyRaw: null })}
           />
 
           {faction && (

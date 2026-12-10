@@ -1,5 +1,5 @@
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
@@ -17,7 +17,10 @@ import {
   styles,
 } from '@/components/ui';
 import { DetachmentSelector } from '@/components/army';
-import { PlayerSlotCard } from '@/components/roster';
+import { Icon } from '@/components/icons';
+import { PlayerSlotCard, type PlayerSlotValue } from '@/components/roster';
+import { listsOf, listsOfMany, type ArmyList } from '@/lib/lists';
+import { memberName, membersOf, myTeamState, type ClubTeam } from '@/lib/teams';
 import { ALLEGIANCE_LABEL, FACTIONS, getFaction } from '@/data/factions';
 import { DEPLOYMENTS } from '@/data/missions';
 import { useAuth } from '@/lib/auth';
@@ -480,10 +483,25 @@ function EntriesTab({
     myEntry?.detachments?.length ? myEntry.detachments : myEntry?.detachment ? [myEntry.detachment] : [],
   );
   const [list, setList] = useState(myEntry?.army_list ?? '');
-  const [teamId, setTeamId] = useState<string | null>(myEntry?.team_id ?? null);
+  const teamId = myEntry?.team_id ?? null;
   const teamCount = (id: string) => entries.filter((e) => e.team_id === id).length;
-  const myTeam = isTeam ? teams.find((x) => x.captain_id === uid) : undefined;
-  const [creatingTeam, setCreatingTeam] = useState(false);
+  const [myClub, setMyClub] = useState<ClubTeam | null>(null);
+  const [clubs, setClubs] = useState<ClubTeam[]>([]);
+  const [adminClubId, setAdminClubId] = useState<string | null>(null);
+  const [myLists, setMyLists] = useState<ArmyList[]>([]);
+  const [myListId, setMyListId] = useState<string | null>(myEntry?.army_list_id ?? null);
+
+  useEffect(() => {
+    if (!uid) return;
+    listsOf(uid).then(setMyLists);
+    if (!isTeam) return;
+    myTeamState(uid).then((st) => setMyClub(st.team));
+    supabase
+      .from('teams')
+      .select('*')
+      .order('name')
+      .then(({ data }) => setClubs((data as ClubTeam[]) ?? []));
+  }, [uid, isTeam, teams]);
   // Edición de administrador (o del capitán sobre su equipo): 'new' para alta nueva.
   const [editTeam, setEditTeam] = useState<string | 'new' | null>(null);
   const [editEntry, setEditEntry] = useState<string | 'new' | null>(null);
@@ -512,6 +530,7 @@ function EntriesTab({
       detachment: detachments[0] ?? null,
       detachments,
       army_list: list.trim() || null,
+      army_list_id: myListId,
     };
     const { error } = myEntry
       ? await supabase.from('tournament_entries').update(row).eq('id', myEntry.id)
@@ -546,70 +565,138 @@ function EntriesTab({
       </View>
     );
 
+  const clubById = new Map(clubs.map((c) => [c.id, c]));
+  const registeredClubs = new Set(teams.map((x) => x.club_team_id).filter(Boolean));
+  const myClubRegistered = myClub ? teams.find((x) => x.club_team_id === myClub.id) : undefined;
+  const iCaptainMyClub = !!myClub && myClub.captain_id === uid;
+  const adminClub = adminClubId ? clubById.get(adminClubId) : undefined;
+
+  // Editor de un equipo inscrito: los que vienen de "Mi equipo" usan el editor de equipo permanente.
+  const teamEditor = (x: TournamentData['teams'][number]) => {
+    const club = x.club_team_id ? clubById.get(x.club_team_id) : undefined;
+    return club ? (
+      <ClubRosterEditor
+        key={x.id}
+        tournament={t}
+        club={club}
+        tTeam={x}
+        entries={entries}
+        onSaved={doneEditing}
+        onCancel={() => setEditTeam(null)}
+        onDeleted={doneEditing}
+      />
+    ) : (
+      <TeamRosterEditor
+        key={x.id}
+        tournament={t}
+        team={x}
+        entries={entries}
+        uid={uid!}
+        asAdmin={isAdmin}
+        onSaved={doneEditing}
+        onCancel={() => setEditTeam(null)}
+        onDeleted={doneEditing}
+      />
+    );
+  };
+
   return (
     <>
-      {isAdmin && uid && isTeam && editTeam === 'new' && (
-        <TeamRosterEditor
-          tournament={t}
-          team={undefined}
-          entries={entries}
-          uid={uid}
-          asAdmin
-          onSaved={doneEditing}
-          onCancel={() => setEditTeam(null)}
-        />
+      {/* ── Equipos: se inscribe un equipo ya formado en "Mi equipo" ── */}
+      {isTeam && uid && open && editTeam === 'new' && myClub && (
+        <ClubRosterEditor tournament={t} club={myClub} entries={entries} onSaved={doneEditing} onCancel={() => setEditTeam(null)} />
       )}
-      {isAdmin && uid && !isTeam && editEntry === 'new' && (
-        <EntryEditor tournament={t} entries={entries} onDone={doneEditing} onCancel={() => setEditEntry(null)} />
-      )}
-      {isAdmin && uid && editTeam !== 'new' && editEntry !== 'new' && (
-        <View style={{ marginBottom: 12 }}>
-          <Muted>Administrador: puedes registrar y editar cualquier {isTeam ? 'equipo' : 'jugador'}.</Muted>
-          <Button
-            title={isTeam ? 'Registrar equipo' : 'Añadir jugador'}
-            onPress={() => (isTeam ? setEditTeam('new') : setEditEntry('new'))}
-          />
-        </View>
-      )}
-      {open && uid && isTeam && (myTeam || creatingTeam) && editTeam !== myTeam?.id && (
-        <TeamRosterEditor
-          tournament={t}
-          team={myTeam}
-          entries={entries}
-          uid={uid}
-          onSaved={() => {
-            setCreatingTeam(false);
-            reload();
-          }}
-          onCancel={myTeam ? undefined : () => setCreatingTeam(false)}
-          onDeleted={doneEditing}
-        />
-      )}
-      {open && uid && isTeam && !myTeam && !myEntry && !creatingTeam && (
+      {isTeam && uid && editTeam === 'admin-new' && (
         <Card>
           <Text style={[styles.title, { fontSize: 18 }]}>Inscribir un equipo</Text>
-          <Muted>Como capitán, apuntas a los {t.team_size} jugadores del equipo, cada uno con su facción.</Muted>
-          <Button title="Crear equipo" onPress={() => setCreatingTeam(true)} />
+          <Picker
+            label="Buscar equipo"
+            placeholder="Elegir equipo…"
+            value={adminClubId}
+            options={clubs.filter((c) => !registeredClubs.has(c.id)).map((c) => ({ value: c.id, label: c.name }))}
+            onChange={setAdminClubId}
+          />
+          {!adminClub && <Button variant="secondary" title="Cancelar" onPress={() => setEditTeam(null)} />}
         </Card>
       )}
-      {open && uid && !(isTeam && !myEntry && (creatingTeam || teams.length === 0)) && (
+      {isTeam && uid && editTeam === 'admin-new' && adminClub && (
+        <ClubRosterEditor
+          key={adminClub.id}
+          tournament={t}
+          club={adminClub}
+          entries={entries}
+          onSaved={() => {
+            setAdminClubId(null);
+            doneEditing();
+          }}
+          onCancel={() => {
+            setAdminClubId(null);
+            setEditTeam(null);
+          }}
+        />
+      )}
+      {isTeam && uid && open && editTeam === null && (
+        <Card>
+          {myClubRegistered ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <Icon name="check" color={colors.win} />
+              <Text style={[styles.text, { flex: 1 }]}>
+                <Text style={{ fontWeight: '700' }}>{myClub!.name}</Text> ya está inscrito.
+              </Text>
+              {(iCaptainMyClub || isAdmin) && (
+                <Pressable onPress={() => setEditTeam(myClubRegistered.id)} hitSlop={8}>
+                  <Text style={{ color: colors.accent }}>Editar</Text>
+                </Pressable>
+              )}
+            </View>
+          ) : myClub && iCaptainMyClub ? (
+            <>
+              <Text style={[styles.text, { fontWeight: '700', fontSize: 17 }]}>Inscribe a {myClub.name}</Text>
+              <Muted>Elige quién juega y con qué lista.</Muted>
+              <Button title="Inscribir mi equipo" onPress={() => setEditTeam('new')} />
+            </>
+          ) : myClub ? (
+            <Muted>Tu capitán es quien inscribe a {myClub.name} en el torneo.</Muted>
+          ) : (
+            <>
+              <Text style={[styles.text, { fontWeight: '700', fontSize: 17 }]}>¿Aún no tienes equipo?</Text>
+              <Muted>Crea tu equipo e invita a tus compañeros. Después lo inscribes aquí.</Muted>
+              <Button title="Ir a Mi equipo" onPress={() => router.push('/team')} />
+            </>
+          )}
+          {isAdmin && (
+            <Button variant="secondary" title="Inscribir otro equipo (admin)" onPress={() => setEditTeam('admin-new')} />
+          )}
+        </Card>
+      )}
+
+      {/* ── Individual ── */}
+      {!isTeam && isAdmin && uid && editEntry === 'new' && (
+        <EntryEditor tournament={t} entries={entries} onDone={doneEditing} onCancel={() => setEditEntry(null)} />
+      )}
+      {!isTeam && isAdmin && uid && editEntry !== 'new' && (
+        <Button variant="secondary" title="Añadir jugador (admin)" onPress={() => setEditEntry('new')} />
+      )}
+      {open && uid && (!isTeam || myEntry) && (
         <Card>
           <Text style={[styles.title, { fontSize: 18 }]}>{myEntry ? (isTeam ? 'Tu lista' : 'Tu inscripción') : 'Inscribirme'}</Text>
-          {isTeam && !myEntry && (
-            <>
-              <Label>Unirme a un equipo</Label>
-              <View style={styles.chipRow}>
-                {teams.map((x) => (
-                  <Chip
-                    key={x.id}
-                    label={`${x.name} (${teamCount(x.id)}/${t.team_size})`}
-                    selected={teamId === x.id}
-                    onPress={() => setTeamId(teamId === x.id ? null : x.id)}
-                  />
-                ))}
-              </View>
-              {teams.length === 0 && <Muted>Todavía no hay equipos. Crea el tuyo arriba.</Muted>}
-            </>
+          {myLists.length > 0 && (
+            <Picker
+              label="Usar una lista guardada"
+              placeholder="Elegir de mis listas…"
+              value={myListId}
+              options={myLists
+                .filter((l) => !takenInTeam.has(l.faction))
+                .map((l) => ({ value: l.id, label: `${l.name} · ${getFaction(l.faction)?.name ?? l.faction}` }))}
+              onChange={(id) => {
+                const l = myLists.find((x) => x.id === id);
+                if (!l) return;
+                setMyListId(l.id);
+                setFaction(l.faction);
+                setDetachments(l.detachments);
+                setList(l.raw);
+              }}
+            />
           )}
           <Picker
             label="Facción"
@@ -618,39 +705,30 @@ function EntriesTab({
             onChange={(v) => {
               setFaction(v);
               setDetachments([]);
+              setMyListId(null);
             }}
           />
           <DetachmentSelector factionId={faction} pointsLimit={t.points_limit} value={detachments} onChange={setDetachments} />
           <Label>Lista</Label>
           <Input multiline style={{ minHeight: 80, textAlignVertical: 'top' }} value={list} onChangeText={setList} />
           <Button title={myEntry ? 'Guardar cambios' : 'Inscribirme'} onPress={register} disabled={!faction || detachments.length === 0} />
-          {myEntry && <Button variant="secondary" title="Retirar inscripción" onPress={leave} />}
+          {myEntry && !isTeam && <Button variant="secondary" title="Retirar inscripción" onPress={leave} />}
         </Card>
       )}
 
       <Card>
-        <Label>{entries.length} inscritos</Label>
+        <Label>{isTeam ? `${teams.length} equipos inscritos` : `${entries.length} inscritos`}</Label>
         {isTeam
           ? teams.map((x) =>
               editTeam === x.id && uid ? (
-                <TeamRosterEditor
-                  key={x.id}
-                  tournament={t}
-                  team={x}
-                  entries={entries}
-                  uid={uid}
-                  asAdmin={isAdmin}
-                  onSaved={doneEditing}
-                  onCancel={() => setEditTeam(null)}
-                  onDeleted={doneEditing}
-                />
+                teamEditor(x)
               ) : (
                 <View key={x.id} style={{ marginBottom: 8 }}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 6 }}>
                     <Text style={[styles.text, { fontWeight: '700', flex: 1 }]}>
                       {x.name} ({teamCount(x.id)}/{t.team_size})
                     </Text>
-                    {isAdmin && (
+                    {(isAdmin || x.captain_id === uid) && (
                       <Pressable onPress={() => setEditTeam(x.id)} hitSlop={8}>
                         <Text style={{ color: colors.accent }}>Editar</Text>
                       </Pressable>
@@ -966,5 +1044,207 @@ function EntryEditor({
         />
       )}
     </View>
+  );
+}
+
+interface ClubSlot extends PlayerSlotValue {
+  userId: string;
+  entryId?: string;
+  playing: boolean;
+}
+
+/**
+ * Inscribe (o edita) en un torneo un equipo ya formado en "Mi equipo".
+ * Cada miembro juega o queda de reserva, y elige una de sus listas guardadas o facción y destacamento.
+ */
+function ClubRosterEditor({
+  tournament: t,
+  club,
+  tTeam,
+  entries,
+  onSaved,
+  onCancel,
+  onDeleted,
+}: {
+  tournament: TournamentData['tournament'];
+  club: ClubTeam;
+  tTeam?: TournamentData['teams'][number];
+  entries: Entry[];
+  onSaved: () => void;
+  onCancel?: () => void;
+  onDeleted?: () => void;
+}) {
+  const size = t.team_size ?? 5;
+  const [slots, setSlots] = useState<ClubSlot[] | null>(null);
+  const [lists, setLists] = useState<ArmyList[]>([]);
+  const [openSlot, setOpenSlot] = useState<number | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    (async () => {
+      const ms = (await membersOf(club.id)).filter((m) => m.status === 'active');
+      setLists(await listsOfMany(ms.map((m) => m.user_id)));
+      const mine = tTeam ? entries.filter((e) => e.team_id === tTeam.id) : [];
+      const out: ClubSlot[] = ms.map((m, i) => {
+        const e = mine.find((x) => x.user_id === m.user_id);
+        return {
+          userId: m.user_id,
+          name: memberName(m),
+          entryId: e?.id,
+          playing: tTeam ? !!e : i < size,
+          faction: e?.faction ?? null,
+          detachments: e?.detachments?.length ? e.detachments : e?.detachment ? [e.detachment] : [],
+          armyListId: e?.army_list_id ?? null,
+          armyRaw: e?.army_list ?? null,
+        };
+      });
+      setSlots(out);
+      const first = out.findIndex((x) => x.playing && !(x.faction && x.detachments.length));
+      setOpenSlot(first >= 0 ? first : null);
+    })();
+  }, [club.id, tTeam, entries, size]);
+
+  if (!slots) {
+    return (
+      <Card>
+        <ActivityIndicator color={colors.accent} />
+      </Card>
+    );
+  }
+
+  const playing = slots.filter((x) => x.playing);
+  const ready = playing.filter((x) => x.faction && x.detachments.length).length;
+  const update = (i: number, patch: Partial<ClubSlot>) => setSlots((ss) => ss!.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+
+  async function save() {
+    if (playing.length === 0) return Alert.alert('Equipo', 'Marca qué jugadores juegan.');
+    if (playing.length > size) return Alert.alert('Equipo', `Solo juegan ${size}. Deja ${playing.length - size} de reserva.`);
+    const incomplete = playing.find((x) => !x.faction || x.detachments.length === 0);
+    if (incomplete) return Alert.alert('Faltan datos', `Falta la facción o el destacamento de ${incomplete.name}.`);
+    const factions = playing.map((x) => x.faction);
+    if (new Set(factions).size !== factions.length) return Alert.alert('Facción', 'En un equipo no se puede repetir facción.');
+    setSaving(true);
+    try {
+      let teamId = tTeam?.id;
+      if (!teamId) {
+        const { data, error } = await supabase
+          .from('tournament_teams')
+          .insert({ tournament_id: t.id, name: club.name, captain_id: club.captain_id, club_team_id: club.id })
+          .select()
+          .single();
+        if (error || !data) throw error ?? new Error('No se pudo inscribir el equipo');
+        teamId = data.id as string;
+      }
+      const before = new Map(entries.map((e) => [e.id, e]));
+      for (const x of slots!) {
+        if (x.entryId && !x.playing) {
+          const { error } = await supabase.from('tournament_entries').delete().eq('id', x.entryId);
+          if (error) throw error;
+        }
+      }
+      for (const x of playing) {
+        if (x.entryId && before.get(x.entryId)?.faction !== x.faction) {
+          const { error } = await supabase.from('tournament_entries').update({ faction: null }).eq('id', x.entryId);
+          if (error) throw error;
+        }
+      }
+      for (const x of playing) {
+        const row = {
+          faction: x.faction,
+          detachments: x.detachments,
+          detachment: x.detachments[0] ?? null,
+          army_list: x.armyRaw ?? null,
+          army_list_id: x.armyListId ?? null,
+        };
+        const { error } = x.entryId
+          ? await supabase.from('tournament_entries').update(row).eq('id', x.entryId)
+          : await supabase.from('tournament_entries').insert({ ...row, tournament_id: t.id, team_id: teamId, user_id: x.userId });
+        if (error) throw error;
+      }
+      onSaved();
+    } catch (e) {
+      const msg = String((e as { message?: string })?.message ?? e);
+      if (msg.includes('tournament_teams_one_club')) return Alert.alert('Equipo', 'Ese equipo ya está inscrito en el torneo.');
+      if (msg.includes('tournament_entries_tournament_id_user_id_key'))
+        return Alert.alert('Jugador', 'Alguno de los jugadores ya está inscrito en este torneo.');
+      Alert.alert('Error', msg);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Card>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 8 }}>
+        <Icon name="users" color={colors.accent} />
+        <Text style={[styles.title, { fontSize: 20, marginBottom: 0, flex: 1 }]}>{club.name}</Text>
+      </View>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 }}>
+        <Text style={styles.muted}>
+          Juegan {playing.length}/{size}
+        </Text>
+        <Text style={{ color: ready === size ? colors.win : colors.muted }}>{ready} listos</Text>
+      </View>
+      <View style={{ height: 6, borderRadius: 3, backgroundColor: colors.border, overflow: 'hidden' }}>
+        <View
+          style={{ height: 6, width: `${Math.min(1, ready / size) * 100}%`, backgroundColor: ready === size ? colors.win : colors.accent }}
+        />
+      </View>
+      {slots.length < size && (
+        <Muted>
+          Tu equipo tiene {slots.length} jugadores y el torneo es de {size}. Invita a más desde Mi equipo.
+        </Muted>
+      )}
+      {slots.map((x, i) => {
+        const taken = new Set(slots.filter((y, j) => j !== i && y.playing && y.faction).map((y) => y.faction as string));
+        return (
+          <PlayerSlotCard
+            key={x.userId}
+            index={i}
+            value={x}
+            fixedName={x.name}
+            expanded={openSlot === i}
+            onToggle={() => setOpenSlot(openSlot === i ? null : i)}
+            taken={taken}
+            pointsLimit={t.points_limit}
+            lists={lists.filter((l) => l.user_id === x.userId)}
+            playing={x.playing}
+            onPlayingChange={(v) => update(i, { playing: v })}
+            onChange={(patch) => {
+              const next = { ...x, ...patch };
+              update(i, patch);
+              if (patch.detachments?.length && next.faction) {
+                const after = slots.findIndex((y, j) => j > i && y.playing && !(y.faction && y.detachments.length));
+                setOpenSlot(after >= 0 ? after : null);
+              }
+            }}
+          />
+        );
+      })}
+      <View style={{ height: 12 }} />
+      <Button title={saving ? 'Guardando…' : tTeam ? 'Guardar cambios' : 'Inscribir equipo'} onPress={save} disabled={saving} />
+      {onCancel && <Button variant="secondary" title="Cancelar" onPress={onCancel} />}
+      {tTeam && onDeleted && (
+        <Button
+          variant="danger"
+          title="Retirar equipo del torneo"
+          onPress={() =>
+            Alert.alert('Retirar equipo', `¿Retirar "${tTeam.name}" del torneo?`, [
+              { text: 'Cancelar', style: 'cancel' },
+              {
+                text: 'Retirar',
+                style: 'destructive',
+                onPress: async () => {
+                  const del = await supabase.from('tournament_entries').delete().eq('team_id', tTeam.id);
+                  const { error } = del.error ? del : await supabase.from('tournament_teams').delete().eq('id', tTeam.id);
+                  if (error) return Alert.alert('Error', error.message);
+                  onDeleted();
+                },
+              },
+            ])
+          }
+        />
+      )}
+    </Card>
   );
 }

@@ -23,6 +23,8 @@ export interface Team {
   tournament_id: string;
   name: string;
   captain_id: string | null;
+  /** Equipo permanente del que viene (Mi equipo). */
+  club_team_id: string | null;
 }
 
 export interface Entry {
@@ -36,6 +38,7 @@ export interface Entry {
   detachment: string | null;
   detachments: string[];
   army_list: string | null;
+  army_list_id: string | null;
   dropped: boolean;
   profile?: Pick<Profile, 'username' | 'display_name'> | null;
 }

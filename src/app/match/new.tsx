@@ -16,7 +16,7 @@ import { LayoutPicker } from '@/components/layout-viewer';
 import { FactionIcon } from '@/components/icons';
 import { Button, Card, Chip, ChipGroup, colors, Input, Label, Muted, Picker, Screen, styles } from '@/components/ui';
 import { listsOf, type ArmyList } from '@/lib/lists';
-import { ALLEGIANCE_LABEL, availableDispositions, FACTIONS, getFaction, type Allegiance } from '@/data/factions';
+import { ALLEGIANCE_LABEL, availableDispositions, FACTIONS, getFaction } from '@/data/factions';
 import { getDisposition, layoutLabel, primaryFor, type ForceDisposition, type LayoutOption } from '@/data/missions';
 import { useAuth } from '@/lib/auth';
 import { supabase } from '@/lib/supabase';
