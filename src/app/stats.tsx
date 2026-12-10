@@ -49,12 +49,12 @@ function StatLine({ dim, s, min, onPress }: { dim: Dimension; s: GroupStat; min:
       {faction && <FactionIcon id={faction} size={30} />}
       <View style={{ flex: 1 }}>
         <RateBar
-          label={dim === 'detachment' ? `${label(dim, s.key)} · ${getFaction(faction)?.name ?? ''}` : label(dim, s.key)}
+          label={label(dim, s.key)}
           value={s.winRate}
           detail={`(${s.games})`}
         />
         <Text style={{ color: colors.muted, fontSize: 11, marginTop: -2, marginBottom: 4 }}>
-          {`${s.wins}V ${s.losses}D ${s.draws}E · ${fmt(s.avgVp)}–${fmt(s.avgOppVp)} PV (${diff >= 0 ? '+' : ''}${fmt(diff)})`}
+          {`${dim === 'detachment' ? `${getFaction(faction)?.name ?? ''} · ` : ''}${s.wins}V ${s.losses}D ${s.draws}E · ${fmt(s.avgVp)}–${fmt(s.avgOppVp)} PV (${diff >= 0 ? '+' : ''}${fmt(diff)})`}
         </Text>
       </View>
     </Pressable>
@@ -137,8 +137,7 @@ export default function Stats() {
           <Card>
             <Label>{dim === 'faction' ? 'Ranking de facciones' : 'Ranking de destacamentos'}</Label>
             <Muted>
-              % de victorias (empate = media). Ordenado con prudencia: una facción con 2 de 2 no supera a otra con 30 de 40. Toca
-              una para ver su análisis completo.
+              {`% de victorias (empate = media). Ordenado con prudencia: ${dim === 'faction' ? 'una facción' : 'un destacamento'} con 2 de 2 no supera a ${dim === 'faction' ? 'otra' : 'otro'} con 30 de 40. Toca para ver el análisis completo.`}
             </Muted>
             {shown.length === 0 && <Muted>Aún no hay datos con este mínimo de partidas.</Muted>}
             <View style={{ marginTop: 8 }}>
@@ -161,8 +160,8 @@ export default function Stats() {
   const avg = averageTimeline(subject);
   const matchups = groupStats(subject, (g) => keysOf(g.opp, vsDim)).sort((a, b) => b.winRate - a.winRate || b.games - a.games);
   const solid = matchups.filter((m) => m.games >= minGames);
-  const best = solid.slice(0, 3);
-  const worst = [...solid].reverse().slice(0, 3).filter((m) => !best.includes(m));
+  const best = solid.filter((m) => m.winRate > 50).slice(0, 3);
+  const worst = [...solid].reverse().filter((m) => m.winRate < 50).slice(0, 3);
   const subDetachments = dim === 'faction' ? groupStats(subject, (g) => keysOf(g.me, 'detachment')) : [];
   const dispositions = groupStats(subject, (g) => keysOf(g.me, 'disposition'));
   const prims = primaryRates(subject, 'me');
@@ -216,11 +215,11 @@ export default function Stats() {
             value={vsDim}
             onChange={(v) => v && setVsDim(v)}
           />
-          {solid.length > 0 && (
+          {(best.length > 0 || worst.length > 0) && (
             <View style={{ marginBottom: 8 }}>
-              <Text style={[styles.text, { fontWeight: '700' }]}>
+              {best.length > 0 && <Text style={[styles.text, { fontWeight: '700' }]}>
                 {`Mejor contra: ${best.map((m) => `${label(vsDim, m.key)} (${fmt(m.winRate)}%)`).join(', ')}`}
-              </Text>
+              </Text>}
               {worst.length > 0 && (
                 <Text style={[styles.text, { fontWeight: '700', marginTop: 4 }]}>
                   {`Peor contra: ${worst.map((m) => `${label(vsDim, m.key)} (${fmt(m.winRate)}%)`).join(', ')}`}
