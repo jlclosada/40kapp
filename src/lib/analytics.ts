@@ -320,3 +320,32 @@ export function detachmentName(key: string): { faction: string; name: string } {
   const [faction, ...rest] = key.split('::');
   return { faction, name: rest.join('::') };
 }
+
+export interface CardGroupStat {
+  key: string;
+  rate: Rate;
+  /** PV totales con esa carta. */
+  vp: number;
+  /** PV medios por cada vez que se roba (o por ronda, en fijas): mide lo que rinde la carta. */
+  perDraw: number;
+  /** PV medios cuando se completa. */
+  whenDone: number;
+}
+
+export const cardPoints = (r: { overall: Rate; vp: number }) => ({
+  perDraw: r.overall.total ? r1(r.vp / r.overall.total) : 0,
+  whenDone: r.overall.done ? r1(r.vp / r.overall.done) : 0,
+});
+
+/** Rendimiento de una secundaria según el grupo del jugador (facción, destacamento…). */
+export function cardByGroup(games: Game[], card: string, keyFn: (g: Game) => string[]): CardGroupStat[] {
+  const groups = new Map<string, Game[]>();
+  for (const g of games) for (const k of new Set(keyFn(g))) groups.set(k, [...(groups.get(k) ?? []), g]);
+  const out: CardGroupStat[] = [];
+  for (const [key, gs] of groups) {
+    const r = secondaryRates(gs, 'me').find((x) => x.card === card);
+    if (!r || r.overall.total === 0) continue;
+    out.push({ key, rate: r.overall, vp: r.vp, ...cardPoints(r) });
+  }
+  return out.sort((a, b) => b.perDraw - a.perDraw || b.rate.total - a.rate.total);
+}

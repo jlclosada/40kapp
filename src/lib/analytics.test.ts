@@ -66,3 +66,13 @@ test('group stats, both sides and matchups by detachment', async () => {
   assert.equal(vsNecrons[0].key, 'necrons::Awakened');
   assert.ok(wilson(1, 1).low < 0.6 && wilson(10, 10).low > 0.7);
 });
+
+test('card points by group', async () => {
+  const { bothSides, cardByGroup, keysOf, secondaryRates, cardPoints } = await import('./analytics.ts');
+  const views = bothSides([game()]);
+  const rows = cardByGroup(views, 'No Prisoners', (v) => keysOf(v.me, 'faction'));
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].perDraw, 5);
+  const np = secondaryRates([game()], 'me').find((r) => r.card === 'No Prisoners')!;
+  assert.deepEqual(cardPoints(np), { perDraw: 5, whenDone: 5 });
+});

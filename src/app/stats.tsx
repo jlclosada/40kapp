@@ -3,12 +3,15 @@ import { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 import { RateBar, RoundsChart, SERIES } from '@/components/charts';
 import { FactionIcon } from '@/components/icons';
+import { MissionInfoButton } from '@/components/mission-info';
 import { Button, Card, ChipGroup, colors, Label, Muted, styles, Screen, StatRow } from '@/components/ui';
 import { getFaction } from '@/data/factions';
 import { getDisposition } from '@/data/missions';
 import {
   averageTimeline,
   bothSides,
+  cardByGroup,
+  cardPoints,
   detachmentName,
   filterBy,
   firstTurnSplit,
@@ -27,6 +30,7 @@ import { useAuth } from '@/lib/auth';
 
 type Scope = 'all' | 'mine';
 type Dim = 'faction' | 'detachment';
+type View3 = Dim | 'secondary';
 const MIN_OPTIONS = ['1', '3', '5', '10'] as const;
 const fmt = (v: number) => v.toLocaleString('es-ES');
 
@@ -54,7 +58,7 @@ function StatLine({ dim, s, min, onPress }: { dim: Dimension; s: GroupStat; min:
           detail={`(${s.games})`}
         />
         <Text style={{ color: colors.muted, fontSize: 11, marginTop: -2, marginBottom: 4 }}>
-          {`${dim === 'detachment' ? `${getFaction(faction)?.name ?? ''} · ` : ''}${s.wins}V ${s.losses}D ${s.draws}E · ${fmt(s.avgVp)}–${fmt(s.avgOppVp)} PV (${diff >= 0 ? '+' : ''}${fmt(diff)})`}
+          {`${dim === 'detachment' ? `${getFaction(faction)?.name ?? ''} · ` : ''}${s.wins}V ${s.losses}D ${s.draws}E · ${fmt(s.avgVp)}–${fmt(s.avgOppVp)} PV (${diff >= 0 ? '+' : ''}${fmt(diff)}) · Prim ${fmt(s.avgPrimary)} · Sec ${fmt(s.avgSecondary)}`}
         </Text>
       </View>
     </Pressable>
@@ -64,7 +68,8 @@ function StatLine({ dim, s, min, onPress }: { dim: Dimension; s: GroupStat; min:
 export default function Stats() {
   const { session } = useAuth();
   const [scope, setScope] = useState<Scope>('all');
-  const [dim, setDim] = useState<Dim>('faction');
+  const [view, setView] = useState<View3>('faction');
+  const dim: Dim = view === 'secondary' ? 'detachment' : view;
   const [vsDim, setVsDim] = useState<Dim>('faction');
   const [min, setMin] = useState<(typeof MIN_OPTIONS)[number]>('3');
   const [focus, setFocus] = useState<string | null>(null);
@@ -104,12 +109,12 @@ export default function Stats() {
         }}
       />
       <ChipGroup
-        options={['faction', 'detachment'] as const}
-        labels={{ faction: 'Facciones', detachment: 'Destacamentos' }}
-        value={dim}
+        options={['faction', 'detachment', 'secondary'] as const}
+        labels={{ faction: 'Facciones', detachment: 'Destacamentos', secondary: 'Secundarias' }}
+        value={view}
         onChange={(v) => {
           if (!v) return;
-          setDim(v);
+          setView(v);
           setFocus(null);
         }}
       />
@@ -125,6 +130,91 @@ export default function Stats() {
       </Muted>
     </Card>
   );
+
+  // ─── Secundarias: ranking de cartas y rendimiento por destacamento/facción ───
+  if (view === 'secondary') {
+    const cards = secondaryRates(views, 'me')
+      .map((r) => ({ ...r, ...cardPoints(r) }))
+      .sort((a, b) => b.perDraw - a.perDraw);
+    if (!focus) {
+      return (
+        <Screen>
+          <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 48 }}>
+            {header}
+            <Card>
+              <Label>Secundarias: cuánto rinden</Label>
+              <Muted>
+                % de las veces que se completa al robarla y PV medios que da por cada robo (las fijas cuentan por ronda). Toca una
+                para ver qué destacamentos la puntúan mejor.
+              </Muted>
+              <View style={{ marginTop: 8 }}>
+                {cards.map((r) => (
+                  <Pressable key={r.card} onPress={() => setFocus(r.card)} style={{ opacity: r.overall.total < minGames ? 0.45 : 1 }}>
+                    <RateBar label={r.card} value={pct(r.overall)} detail={`(${r.overall.total})`} />
+                    <Text style={{ color: colors.muted, fontSize: 11, marginTop: -2, marginBottom: 4 }}>
+                      {`${fmt(r.perDraw)} PV por robo · ${fmt(r.whenDone)} PV al completarla`}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            </Card>
+          </ScrollView>
+        </Screen>
+      );
+    }
+    const card = cards.find((c) => c.card === focus);
+    const rows = cardByGroup(views, focus, (g) => keysOf(g.me, vsDim));
+    return (
+      <Screen>
+        <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 48 }}>
+          <Button variant="secondary" title="← Volver a las secundarias" onPress={() => setFocus(null)} />
+          <Card>
+            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+              <Text style={[styles.text, { fontSize: 20, fontWeight: '800', flexShrink: 1 }]}>{focus}</Text>
+              <MissionInfoButton name={focus} kind="secondary" />
+            </View>
+            {card && (
+              <>
+                <Text style={{ color: colors.accent, fontSize: 34, fontWeight: '800', marginTop: 8 }}>{`${fmt(pct(card.overall))}%`}</Text>
+                <Muted>{`completada en ${card.overall.done} de ${card.overall.total} veces.`}</Muted>
+                <StatRow label="PV medios por robo" value={fmt(card.perDraw)} />
+                <StatRow label="PV medios al completarla" value={fmt(card.whenDone)} />
+                <Label>Por ronda</Label>
+                {[1, 2, 3, 4, 5].filter((n) => card.byRound[n].total > 0).map((n) => (
+                  <RateBar key={n} label={`Ronda ${n}`} value={pct(card.byRound[n])} detail={`${card.byRound[n].done}/${card.byRound[n].total}`} />
+                ))}
+                <Muted>Por ronda: de las veces que estaba en la mano en esa ronda, cuántas se completó.</Muted>
+              </>
+            )}
+          </Card>
+          <Card>
+            <Label>¿Quién la puntúa mejor?</Label>
+            <ChipGroup
+              options={['detachment', 'faction'] as const}
+              labels={{ detachment: 'Por destacamento', faction: 'Por facción' }}
+              value={vsDim}
+              onChange={(v) => v && setVsDim(v)}
+            />
+            <Muted>Ordenado por PV medios por robo.</Muted>
+            {rows.map((r) => {
+              const f = factionOf(vsDim, r.key);
+              return (
+                <View key={r.key} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, opacity: r.rate.total < minGames ? 0.45 : 1 }}>
+                  {f && <FactionIcon id={f} size={30} />}
+                  <View style={{ flex: 1 }}>
+                    <RateBar label={label(vsDim, r.key)} value={pct(r.rate)} detail={`(${r.rate.total})`} />
+                    <Text style={{ color: colors.muted, fontSize: 11, marginTop: -2, marginBottom: 4 }}>
+                      {`${vsDim === 'detachment' ? `${getFaction(f)?.name ?? ''} · ` : ''}${fmt(r.perDraw)} PV por robo · ${fmt(r.whenDone)} al completarla`}
+                    </Text>
+                  </View>
+                </View>
+              );
+            })}
+          </Card>
+        </ScrollView>
+      </Screen>
+    );
+  }
 
   // ─── Ranking ───
   if (!focus) {
@@ -165,7 +255,9 @@ export default function Stats() {
   const subDetachments = dim === 'faction' ? groupStats(subject, (g) => keysOf(g.me, 'detachment')) : [];
   const dispositions = groupStats(subject, (g) => keysOf(g.me, 'disposition'));
   const prims = primaryRates(subject, 'me');
-  const secs = secondaryRates(subject, 'me').filter((r) => r.overall.total >= 1).slice(0, 10);
+  const secs = secondaryRates(subject, 'me')
+    .map((r) => ({ ...r, ...cardPoints(r) }))
+    .sort((a, b) => b.perDraw - a.perDraw);
   const against = secondaryRates(subject, 'opp').slice(0, 8);
   const name = label(dim, focus);
   const faction = factionOf(dim, focus);
@@ -261,10 +353,15 @@ export default function Stats() {
 
         {secs.length > 0 && (
           <Card>
-            <Label>Secundarias que más completa</Label>
-            <Muted>% de las veces que la roba y la completa.</Muted>
+            <Label>Sus secundarias</Label>
+            <Muted>{`% de las veces que la roba y la completa, y PV que le da. Media de secundarias: ${fmt(self?.avgSecondary ?? 0)} PV por partida.`}</Muted>
             {secs.map((r) => (
-              <RateBar key={r.card} label={r.card} value={pct(r.overall)} detail={`${r.overall.done}/${r.overall.total}`} />
+              <View key={r.card} style={{ opacity: r.overall.total < minGames ? 0.45 : 1 }}>
+                <RateBar label={r.card} value={pct(r.overall)} detail={`${r.overall.done}/${r.overall.total}`} />
+                <Text style={{ color: colors.muted, fontSize: 11, marginTop: -2, marginBottom: 4 }}>
+                  {`${fmt(r.perDraw)} PV por robo · ${fmt(r.whenDone)} al completarla`}
+                </Text>
+              </View>
             ))}
           </Card>
         )}
