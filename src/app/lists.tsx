@@ -196,7 +196,7 @@ function ListEditor({
             }}
           />
           <DetachmentSelector factionId={faction} pointsLimit={points ?? 2000} value={detachments} onChange={setDetachments} />
-          <Button title={saving ? 'Guardando…' : 'Guardar lista'} onPress={save} disabled={saving} />
+          <Button title={saving ? 'Guardando…' : 'Guardar lista'} onPress={save} disabled={saving || !raw.trim() || !faction} />
           <Button variant="secondary" title="Cancelar" onPress={onClose} />
           {list && (
             <Button

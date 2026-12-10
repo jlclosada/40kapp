@@ -403,7 +403,7 @@ export default function MatchScreen() {
                     <Muted>Si no consigues una carta, déjala en la mano: se mantiene para la siguiente ronda.</Muted>
                   )}
                   {!finished && hand(p).length < 2 && (
-                    <Button variant="secondary" title={`🂠 Robar ${2 - hand(p).length} carta${hand(p).length === 1 ? '' : 's'}`} onPress={() => drawCards(p)} />
+                    <Button variant="secondary" title={`Robar ${2 - hand(p).length} carta${hand(p).length === 1 ? '' : 's'}`} onPress={() => drawCards(p)} />
                   )}
                   {mySecs.filter((s) => s.outcome !== 'active').map((s) => (
                     <Pressable

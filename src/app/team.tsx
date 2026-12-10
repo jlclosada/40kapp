@@ -20,9 +20,12 @@ export default function TeamScreen() {
   const [newName, setNewName] = useState('');
   const [invite, setInvite] = useState('');
   const [loaded, setLoaded] = useState(false);
+  const [username, setUsername] = useState('');
 
   const load = useCallback(async () => {
     if (!uid) return;
+    const { data: me } = await supabase.from('profiles').select('username').eq('id', uid).maybeSingle();
+    setUsername(me?.username ?? '');
     const state = await myTeamState(uid);
     setTeam(state.team);
     setInvites(state.invites);
@@ -122,6 +125,7 @@ export default function TeamScreen() {
         )}
 
         {!team ? (
+          <>
           <Card>
             <Text style={[styles.text, { fontWeight: '700', fontSize: 18, marginBottom: 4 }]}>Crea tu equipo</Text>
             <Muted>
@@ -132,6 +136,14 @@ export default function TeamScreen() {
             <Input placeholder="Nombre del equipo" value={newName} onChangeText={setNewName} />
             <Button title="Crear equipo" onPress={createTeam} />
           </Card>
+          <Card>
+            <Text style={[styles.text, { fontWeight: '700', fontSize: 17, marginBottom: 4 }]}>¿Quieres unirte a un equipo?</Text>
+            <Muted>
+              Pide al capitán que te invite con tu usuario{username ? `: ${username}` : ''}. La invitación aparecerá aquí arriba y
+              entrarás al aceptarla.
+            </Muted>
+          </Card>
+          </>
         ) : (
           <>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 14 }}>
