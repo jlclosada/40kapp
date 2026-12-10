@@ -93,30 +93,95 @@ export default function MatchScreen() {
 
   const hand = (p: MatchPlayer) => secondaries.filter((s) => s.match_player_id === p.id && s.outcome === 'active');
 
-  /** Roba cartas tácticas al azar hasta tener 2 en la mano (sin repetir cartas ya robadas). */
-  async function drawCards(p: MatchPlayer) {
-    const used = new Set(secondaries.filter((s) => s.match_player_id === p.id).map((s) => s.card));
+  const drewThisRound = (p: MatchPlayer) =>
+    secondaries.some((s) => s.match_player_id === p.id && s.drawn_round === round);
+  const cpSwapUsed = (p: MatchPlayer) =>
+    secondaries.some((s) => s.match_player_id === p.id && s.discard_reason === 'cp_swap');
+
+  /**
+   * Roba cartas tácticas al azar. Las cartas cambiadas gratis vuelven al mazo;
+   * las puntuadas o descartadas no se vuelven a robar.
+   */
+  async function insertDraws(p: MatchPlayer, n: number, exclude: string[] = []) {
+    const used = new Set(
+      secondaries
+        .filter((s) => s.match_player_id === p.id && s.discard_reason !== 'swap')
+        .map((s) => s.card)
+        .concat(exclude),
+    );
     const deck = SECONDARIES.filter((c) => !used.has(c));
-    const n = Math.min(2 - hand(p).length, deck.length);
-    if (n <= 0) return Alert.alert('Mazo vacío', 'No quedan cartas secundarias por robar.');
+    n = Math.min(n, deck.length);
+    if (n <= 0) {
+      Alert.alert('Mazo vacío', 'No quedan cartas secundarias por robar.');
+      return [];
+    }
     const picks = [...deck].sort(() => Math.random() - 0.5).slice(0, n);
     const { data, error } = await supabase
       .from('secondary_scores')
-      .insert(picks.map((card) => ({ match_player_id: p.id, round, card, vp: 0, outcome: 'active' })))
+      .insert(picks.map((card) => ({ match_player_id: p.id, round, drawn_round: round, card, vp: 0, outcome: 'active' })))
       .select();
+    if (error) {
+      Alert.alert('Error', error.message);
+      return [];
+    }
+    return (data as SecondaryScore[]) ?? [];
+  }
+
+  /** Al empezar tu fase de mando: robas 2 cartas nuevas (las que no conseguiste siguen en la mano). */
+  async function drawCards(p: MatchPlayer) {
+    if (drewThisRound(p)) return;
+    const rows = await insertDraws(p, 2);
+    setSecondaries((ss) => [...ss, ...rows]);
+  }
+
+  /** Por qué se puede cambiar gratis una carta recién robada (o null si no se puede). */
+  function freeSwapReason(p: MatchPlayer, s: SecondaryScore): string | null {
+    if (s.drawn_round !== round) return null;
+    if (round === 1 && ['Defend Stronghold', 'Forward Position', 'Behind Enemy Lines'].includes(s.card))
+      return 'Robada en la ronda 1: puedes cambiarla.';
+    const other = s.card === 'Plunder' ? 'Cleanse' : s.card === 'Cleanse' ? 'Plunder' : null;
+    if (other && hand(p).some((x) => x.card === other)) return `Ya tienes ${other} activa: puedes cambiarla.`;
+    if (['Bring It Down', 'A Grievous Blow'].includes(s.card))
+      return 'Si el rival no tiene objetivos válidos para esta carta, puedes cambiarla.';
+    return null;
+  }
+
+  /** Descarta una carta y roba otra en su lugar (cambio gratis o por 1 PM). */
+  async function swapCard(p: MatchPlayer, s: SecondaryScore, reason: 'swap' | 'cp_swap') {
+    const patch = { outcome: 'discarded' as const, round, vp: 0, discard_reason: reason };
+    const { error } = await supabase.from('secondary_scores').update(patch).eq('id', s.id);
     if (error) return Alert.alert('Error', error.message);
-    setSecondaries((ss) => [...ss, ...((data as SecondaryScore[]) ?? [])]);
+    const rows = await insertDraws(p, 1, [s.card]);
+    setSecondaries((ss) => [...ss.map((x) => (x.id === s.id ? { ...x, ...patch } : x)), ...rows]);
+  }
+
+  function confirmCpSwap(p: MatchPlayer, s: SecondaryScore) {
+    Alert.alert(
+      'Cambiar por 1 PM',
+      `Pagas 1 PM al final de tu fase de mando para descartar ${s.card} y robar otra. Solo una vez por partida.`,
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        { text: 'Cambiar', onPress: () => swapCard(p, s, 'cp_swap') },
+      ],
+    );
   }
 
   async function resolveCard(s: SecondaryScore, outcome: 'scored' | 'discarded') {
-    const patch = { outcome, round, vp: outcome === 'scored' ? s.vp : 0 };
+    const patch = {
+      outcome,
+      round,
+      vp: outcome === 'scored' ? s.vp : 0,
+      discard_reason: outcome === 'discarded' ? ('normal' as const) : null,
+    };
     setSecondaries((ss) => ss.map((x) => (x.id === s.id ? { ...x, ...patch } : x)));
     const { error } = await supabase.from('secondary_scores').update(patch).eq('id', s.id);
     if (error) Alert.alert('Error', error.message);
   }
 
   async function reopenCard(s: SecondaryScore) {
-    const patch = { outcome: 'active' as const, vp: 0 };
+    if (s.discard_reason === 'swap' || s.discard_reason === 'cp_swap')
+      return Alert.alert('Carta cambiada', 'Esta carta se cambió por otra y no se puede devolver a la mano.');
+    const patch = { outcome: 'active' as const, vp: 0, discard_reason: null };
     setSecondaries((ss) => ss.map((x) => (x.id === s.id ? { ...x, ...patch } : x)));
     await supabase.from('secondary_scores').update(patch).eq('id', s.id);
   }
@@ -299,6 +364,11 @@ export default function MatchScreen() {
           const manualPrimary = !!pCard && !primaryRow?.primary_detail && primary > 0;
           const mySecs = secondaries.filter((s) => s.match_player_id === p.id && s.round === round);
           const roundScore = scores[p.id]?.rounds.find((r) => r.round === round);
+          const secRound = roundScore?.secondary ?? 0;
+          const secTotal = scores[p.id]?.secondary ?? 0;
+          // PV de secundaria que aún caben esta ronda (tope por ronda y por partida).
+          const secRoom = Math.max(0, Math.min(CAPS.secondaryPerRound - secRound, CAPS.secondaryTotal - secTotal));
+          const primTotal = scores[p.id]?.primary ?? 0;
           return (
             <Card key={p.id}>
               <Text style={[styles.text, { fontWeight: '700', marginBottom: 8 }]}>
@@ -333,10 +403,18 @@ export default function MatchScreen() {
                   {vpFromDetail(pCard, primaryRow?.primary_detail, round) > CAPS.primaryPerRound && (
                     <Muted>Tope de {CAPS.primaryPerRound} PV de primaria por ronda.</Muted>
                   )}
+                  <Muted>
+                    Primaria en la partida: {primTotal}/{CAPS.primaryTotal} PV
+                    {primTotal >= CAPS.primaryTotal ? ' (tope alcanzado, ya no suma más)' : ''}
+                  </Muted>
                 </View>
               )}
 
               <Label>Secundarias</Label>
+              <Muted>
+                Esta ronda {secRound}/{CAPS.secondaryPerRound} · partida {secTotal}/{CAPS.secondaryTotal} PV
+                {p.secondary_mode === 'fixed' ? ` · máx. ${CAPS.fixedCardTotal} por carta` : ''}
+              </Muted>
               {p.secondary_mode === 'fixed' ? (
                 <>
                   {p.fixed_secondaries.map((cardName) => {
@@ -377,6 +455,8 @@ export default function MatchScreen() {
                         </View>
                         <Text style={[styles.text, { color: colors.accent, fontWeight: '700' }]}>{s.vp} PV</Text>
                       </View>
+                      {s.drawn_round && s.drawn_round < round ? <Muted>En la mano desde la ronda {s.drawn_round}</Muted> : null}
+                      {secondaryCard(s.card)?.max ? <Muted>Máximo {secondaryCard(s.card)!.max} PV por turno</Muted> : null}
                       {secondaryCard(s.card) ? (
                         <View style={{ marginTop: 6 }}>
                           <RuleChecklist
@@ -391,23 +471,48 @@ export default function MatchScreen() {
                       ) : (
                         !finished && <Stepper value={s.vp} onChange={(v) => setSecondaryVp(s, v)} />
                       )}
+                      {!finished && s.vp > secRoom && (
+                        <Muted>
+                          {secRoom === 0
+                            ? 'Ya has llegado al tope de secundarias: esta carta no sumaría PV.'
+                            : `Por el tope de secundarias solo contarán ${secRoom} PV.`}
+                        </Muted>
+                      )}
                       {!finished && (
                         <View style={{ flexDirection: 'row', gap: 8, marginTop: 6 }}>
                           <View style={{ flex: 1 }}>
-                            <Button title={`Conseguida (+${s.vp})`} onPress={() => resolveCard(s, 'scored')} disabled={s.vp === 0} />
+                            <Button
+                              title={`Conseguida (+${Math.min(s.vp, secRoom)})`}
+                              onPress={() => resolveCard(s, 'scored')}
+                              disabled={s.vp === 0}
+                            />
                           </View>
                           <View style={{ flex: 1 }}>
                             <Button variant="secondary" title="Descartar" onPress={() => resolveCard(s, 'discarded')} />
                           </View>
                         </View>
                       )}
+                      {!finished && freeSwapReason(p, s) && (
+                        <View style={{ marginTop: 6 }}>
+                          <Muted>{freeSwapReason(p, s)}</Muted>
+                          <Button variant="secondary" title="Cambiar gratis" onPress={() => swapCard(p, s, 'swap')} />
+                        </View>
+                      )}
+                      {!finished && !freeSwapReason(p, s) && !cpSwapUsed(p) && (
+                        <Pressable onPress={() => confirmCpSwap(p, s)} style={{ marginTop: 8 }}>
+                          <Text style={{ color: colors.accent }}>Cambiar por 1 PM (una vez por partida)</Text>
+                        </Pressable>
+                      )}
                     </View>
                   ))}
                   {!finished && hand(p).length > 0 && (
-                    <Muted>Si no consigues una carta, déjala en la mano: se mantiene para la siguiente ronda.</Muted>
+                    <Muted>
+                      Al final de tu turno, las cartas conseguidas puntúan y se descartan. Las que no consigas se quedan en la mano
+                      para las siguientes rondas, o puedes descartar las que quieras (ganas 1 PM en total).
+                    </Muted>
                   )}
-                  {!finished && hand(p).length < 2 && (
-                    <Button variant="secondary" title={`Robar ${2 - hand(p).length} carta${hand(p).length === 1 ? '' : 's'}`} onPress={() => drawCards(p)} />
+                  {!finished && !drewThisRound(p) && (
+                    <Button title={`Robar 2 cartas (ronda ${round})`} onPress={() => drawCards(p)} />
                   )}
                   {mySecs.filter((s) => s.outcome !== 'active').map((s) => (
                     <Pressable
@@ -422,7 +527,13 @@ export default function MatchScreen() {
                         <MissionInfoButton name={s.card} kind="secondary" />
                       </View>
                       <Text style={[styles.text, { color: s.outcome === 'scored' ? colors.accent : colors.muted }]}>
-                        {s.outcome === 'scored' ? `+${s.vp}` : 'descartada'}
+                        {s.outcome === 'scored'
+                          ? `+${s.vp}`
+                          : s.discard_reason === 'swap'
+                            ? 'cambiada'
+                            : s.discard_reason === 'cp_swap'
+                              ? 'cambiada (1 PM)'
+                              : 'descartada'}
                       </Text>
                     </Pressable>
                   ))}

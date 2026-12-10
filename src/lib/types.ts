@@ -64,6 +64,10 @@ export interface SecondaryScore {
   card: string;
   vp: number;
   outcome: 'active' | 'scored' | 'discarded';
+  /** Ronda en que se robó (tácticas). */
+  drawn_round?: number | null;
+  /** Motivo del descarte: normal, cambio gratuito o cambio por 1 PM. */
+  discard_reason?: 'normal' | 'swap' | 'cp_swap' | null;
   /** Condiciones de la carta marcadas. */
   detail?: Record<string, number> | null;
 }
