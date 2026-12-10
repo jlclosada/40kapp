@@ -137,7 +137,7 @@ export function FactionIcon({ id, size = 40 }: { id: string | null | undefined; 
         }}
       />
       {emblem ? (
-        <Image source={emblem} style={{ width: size * 0.62, height: size * 0.62 }} resizeMode="contain" />
+        <Image source={emblem} style={{ width: size * 0.74, height: size * 0.74 }} resizeMode="contain" />
       ) : (
         <Text style={{ color: colors.text, fontWeight: '800', fontSize: size * 0.32 }}>?</Text>
       )}
