@@ -46,7 +46,14 @@ export default function MatchScreen() {
     setMatch(m as Match);
     setPlayers((ps as MatchPlayer[]) ?? []);
     setRounds((rs as RoundScore[]) ?? []);
-    setSecondaries((ss as SecondaryScore[]) ?? []);
+    // Cartas tácticas marcadas antes de que marcar = puntuar: se dan por conseguidas.
+    let secs = (ss as SecondaryScore[]) ?? [];
+    const pending = secs.filter((s) => s.outcome === 'active' && s.vp > 0);
+    if (pending.length && m?.status !== 'finished') {
+      await supabase.from('secondary_scores').update({ outcome: 'scored' }).in('id', pending.map((s) => s.id));
+      secs = secs.map((s) => (pending.includes(s) ? { ...s, outcome: 'scored' as const } : s));
+    }
+    setSecondaries(secs);
     if (m) {
       setRound(m.current_round);
       if (m.status === 'finished') setShowSummary(true);
@@ -563,11 +570,6 @@ export default function MatchScreen() {
                       )}
                       {!finished && (
                         <View style={{ flexDirection: 'row', gap: 8, marginTop: 6 }}>
-                          {s.vp > 0 && (
-                            <View style={{ flex: 1 }}>
-                              <Button title={`Puntuar (+${Math.min(s.vp, secRoom)})`} onPress={() => resolveCard(s, 'scored')} />
-                            </View>
-                          )}
                           <View style={{ flex: 1 }}>
                             <Button variant="secondary" title="Descartar sin puntuar" onPress={() => resolveCard(s, 'discarded')} />
                           </View>
