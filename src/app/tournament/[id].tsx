@@ -576,6 +576,7 @@ function EntriesTab({
     const club = x.club_team_id ? clubById.get(x.club_team_id) : undefined;
     return club ? (
       <ClubRosterEditor
+        allTeams={teams}
         key={x.id}
         tournament={t}
         club={club}
@@ -604,7 +605,7 @@ function EntriesTab({
     <>
       {/* ── Equipos: se inscribe un equipo ya formado en "Mi equipo" ── */}
       {isTeam && uid && open && editTeam === 'new' && myClub && (
-        <ClubRosterEditor tournament={t} club={myClub} entries={entries} onSaved={doneEditing} onCancel={() => setEditTeam(null)} />
+        <ClubRosterEditor allTeams={teams} tournament={t} club={myClub} entries={entries} onSaved={doneEditing} onCancel={() => setEditTeam(null)} />
       )}
       {isTeam && uid && editTeam === 'admin-new' && (
         <Card>
@@ -621,6 +622,7 @@ function EntriesTab({
       )}
       {isTeam && uid && editTeam === 'admin-new' && adminClub && (
         <ClubRosterEditor
+        allTeams={teams}
           key={adminClub.id}
           tournament={t}
           club={adminClub}
@@ -1058,6 +1060,8 @@ interface ClubSlot extends PlayerSlotValue {
   userId: string;
   entryId?: string;
   playing: boolean;
+  /** Ya inscrito en este torneo con otro equipo: no puede jugar con este. */
+  elsewhere?: string;
 }
 
 /**
@@ -1068,6 +1072,7 @@ function ClubRosterEditor({
   tournament: t,
   club,
   tTeam,
+  allTeams,
   entries,
   onSaved,
   onCancel,
@@ -1076,6 +1081,7 @@ function ClubRosterEditor({
   tournament: TournamentData['tournament'];
   club: ClubTeam;
   tTeam?: TournamentData['teams'][number];
+  allTeams: TournamentData['teams'];
   entries: Entry[];
   onSaved: () => void;
   onCancel?: () => void;
@@ -1092,13 +1098,18 @@ function ClubRosterEditor({
       const ms = (await membersOf(club.id)).filter((m) => m.status === 'active');
       setLists(await listsOfMany(ms.map((m) => m.user_id)));
       const mine = tTeam ? entries.filter((e) => e.team_id === tTeam.id) : [];
-      const out: ClubSlot[] = ms.map((m, i) => {
+      const teamName = (id: string | null) => allTeams.find((x) => x.id === id)?.name ?? 'otro equipo';
+      let free = 0;
+      const out: ClubSlot[] = ms.map((m) => {
         const e = mine.find((x) => x.user_id === m.user_id);
+        const other = entries.find((x) => x.user_id === m.user_id && x.team_id !== tTeam?.id);
+        const playing = !other && (tTeam ? !!e : free++ < size);
         return {
           userId: m.user_id,
           name: memberName(m),
           entryId: e?.id,
-          playing: tTeam ? !!e : i < size,
+          elsewhere: other ? teamName(other.team_id) : undefined,
+          playing,
           faction: e?.faction ?? null,
           detachments: e?.detachments?.length ? e.detachments : e?.detachment ? [e.detachment] : [],
           armyListId: e?.army_list_id ?? null,
@@ -1109,7 +1120,7 @@ function ClubRosterEditor({
       const first = out.findIndex((x) => x.playing && !(x.faction && x.detachments.length));
       setOpenSlot(first >= 0 ? first : null);
     })();
-  }, [club.id, tTeam, entries, size]);
+  }, [club.id, tTeam, entries, size, allTeams]);
 
   if (!slots) {
     return (
@@ -1190,7 +1201,9 @@ function ClubRosterEditor({
         <Text style={styles.muted}>
           Juegan {playing.length}/{size}
         </Text>
-        <Text style={{ color: ready === size ? colors.win : colors.muted }}>{ready} listos</Text>
+        <Text style={{ color: ready === size ? colors.win : colors.muted }}>
+          {ready} {ready === 1 ? 'listo' : 'listos'}
+        </Text>
       </View>
       <View style={{ height: 6, borderRadius: 3, backgroundColor: colors.border, overflow: 'hidden' }}>
         <View
@@ -1209,14 +1222,18 @@ function ClubRosterEditor({
             key={x.userId}
             index={i}
             value={x}
-            fixedName={x.name}
+            fixedName={x.elsewhere ? `${x.name} · ya inscrito con ${x.elsewhere}` : x.name}
             expanded={openSlot === i}
             onToggle={() => setOpenSlot(openSlot === i ? null : i)}
             taken={taken}
             pointsLimit={t.points_limit}
             lists={lists.filter((l) => l.user_id === x.userId)}
             playing={x.playing}
-            onPlayingChange={(v) => update(i, { playing: v })}
+            onPlayingChange={(v) =>
+              x.elsewhere
+                ? Alert.alert('Ya inscrito', `${x.name} ya juega este torneo con ${x.elsewhere}.`)
+                : update(i, { playing: v })
+            }
             onChange={(patch) => {
               const next = { ...x, ...patch };
               update(i, patch);
