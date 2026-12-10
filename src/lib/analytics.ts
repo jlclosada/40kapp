@@ -197,3 +197,126 @@ export function averageTimeline(games: Game[]): { me: number[]; opp: number[] } 
   const n = Math.max(games.length, 1);
   return { me: me.map((v) => Math.round((10 * v) / n) / 10), opp: opp.map((v) => Math.round((10 * v) / n) / 10) };
 }
+
+// ───────────────────────── Análisis competitivo (facciones, destacamentos, cruces) ─────────────────────────
+
+export type Dimension = 'faction' | 'detachment' | 'disposition' | 'primary';
+
+/** Valores de una dimensión para un jugador. Un jugador con 2 destacamentos cuenta para los dos. */
+export function keysOf(p: MatchPlayer, dim: Dimension): string[] {
+  switch (dim) {
+    case 'faction':
+      return [p.faction];
+    case 'detachment': {
+      const list = p.detachments?.length ? p.detachments : p.detachment ? [p.detachment] : [];
+      return list.map((d) => `${p.faction}::${d}`);
+    }
+    case 'disposition':
+      return p.force_disposition ? [p.force_disposition] : [];
+    case 'primary':
+      return p.primary_mission ? [p.primary_mission] : [];
+  }
+}
+
+export interface GroupStat {
+  key: string;
+  games: number;
+  wins: number;
+  draws: number;
+  losses: number;
+  /** % de victorias (empate = media victoria). */
+  winRate: number;
+  /** Límite inferior de Wilson al 90%: ordena sin premiar muestras pequeñas. */
+  lower: number;
+  avgVp: number;
+  avgOppVp: number;
+  avgPrimary: number;
+  avgSecondary: number;
+}
+
+/** Intervalo de Wilson (z=1.645 → 90%) para una proporción. */
+export function wilson(successes: number, n: number, z = 1.645): { low: number; high: number } {
+  if (!n) return { low: 0, high: 0 };
+  const p = successes / n;
+  const d = 1 + (z * z) / n;
+  const c = p + (z * z) / (2 * n);
+  const m = z * Math.sqrt((p * (1 - p)) / n + (z * z) / (4 * n * n));
+  return { low: Math.max(0, (c - m) / d), high: Math.min(1, (c + m) / d) };
+}
+
+const r1 = (v: number) => Math.round(v * 10) / 10;
+
+/** Agrupa partidas por la clave que devuelve `keyFn` (una partida puede caer en varias claves). */
+export function groupStats(games: Game[], keyFn: (g: Game) => string[]): GroupStat[] {
+  const acc = new Map<string, { g: number; w: number; d: number; l: number; vp: number; ovp: number; pr: number; se: number }>();
+  for (const g of games) {
+    const me = scoreOf(g, 'me');
+    const opp = scoreOf(g, 'opp');
+    for (const key of new Set(keyFn(g))) {
+      const a = acc.get(key) ?? { g: 0, w: 0, d: 0, l: 0, vp: 0, ovp: 0, pr: 0, se: 0 };
+      a.g++;
+      if (g.me.result === 'win') a.w++;
+      else if (g.me.result === 'draw') a.d++;
+      else if (g.me.result === 'loss') a.l++;
+      a.vp += me.total;
+      a.ovp += opp.total;
+      a.pr += me.primary;
+      a.se += me.secondary;
+      acc.set(key, a);
+    }
+  }
+  return [...acc.entries()]
+    .map(([key, a]) => {
+      const score = a.w + a.d / 2;
+      return {
+        key,
+        games: a.g,
+        wins: a.w,
+        draws: a.d,
+        losses: a.l,
+        winRate: r1((100 * score) / a.g),
+        lower: r1(100 * wilson(score, a.g).low),
+        avgVp: r1(a.vp / a.g),
+        avgOppVp: r1(a.ovp / a.g),
+        avgPrimary: r1(a.pr / a.g),
+        avgSecondary: r1(a.se / a.g),
+      };
+    })
+    .sort((x, y) => y.lower - x.lower || y.games - x.games);
+}
+
+/**
+ * Convierte partidas en "vistas" desde cada lado: una partida A–B da A vs B y B vs A.
+ * Así cualquier jugador, facción o destacamento puede analizarse como "me".
+ */
+export function bothSides(games: Game[]): Game[] {
+  const out: Game[] = [];
+  const seen = new Set<string>();
+  for (const g of games) {
+    if (seen.has(g.matchId)) continue;
+    seen.add(g.matchId);
+    out.push(g, { ...g, me: g.opp, opp: g.me });
+  }
+  return out;
+}
+
+/** Vistas cuyo jugador "me" encaja en la dimensión y valor dados. */
+export function filterBy(games: Game[], dim: Dimension, value: string | null, side: Side = 'me'): Game[] {
+  if (!value) return games;
+  return games.filter((g) => keysOf(side === 'me' ? g.me : g.opp, dim).includes(value));
+}
+
+/** Efecto de empezar primero: % de victorias jugando primero y segundo. */
+export function firstTurnSplit(games: Game[]): { first: GroupStat | undefined; second: GroupStat | undefined } {
+  const s = groupStats(
+    games.filter((g) => g.me.first_turn || g.opp.first_turn),
+    (g) => [g.me.first_turn ? 'first' : 'second'],
+  );
+  return { first: s.find((x) => x.key === 'first'), second: s.find((x) => x.key === 'second') };
+}
+
+/** Etiqueta legible de una clave de destacamento ("faccion::Nombre"). */
+export function detachmentName(key: string): { faction: string; name: string } {
+  const [faction, ...rest] = key.split('::');
+  return { faction, name: rest.join('::') };
+}

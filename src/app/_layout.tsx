@@ -43,7 +43,7 @@ function RootStack() {
         <Stack.Screen name="lists" options={{ title: 'Mis listas' }} />
         <Stack.Screen name="team" options={{ title: 'Mi equipo' }} />
         <Stack.Screen name="profile" options={{ title: 'Mi perfil' }} />
-        <Stack.Screen name="stats" options={{ title: 'Metagame' }} />
+        <Stack.Screen name="stats" options={{ title: 'Análisis competitivo' }} />
         <Stack.Screen name="analytics" options={{ title: 'Mis estadísticas' }} />
         <Stack.Screen name="match/new" options={{ title: 'Nueva partida' }} />
         <Stack.Screen name="match/[id]" options={{ title: 'Partida' }} />

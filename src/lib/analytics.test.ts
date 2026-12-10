@@ -50,3 +50,19 @@ test('primary rates and win chance', () => {
   assert.equal(wc.games, 1);
   assert.ok(wc.pct > 50 && wc.pct < 100);
 });
+
+test('group stats, both sides and matchups by detachment', async () => {
+  const { bothSides, groupStats, filterBy, keysOf, wilson } = await import('./analytics.ts');
+  const g = game({
+    me: mp('a', { result: 'win', detachments: ['Waaagh', 'Kult'] } as Partial<MatchPlayer>),
+    opp: mp('b', { faction: 'necrons', result: 'loss', detachments: ['Awakened'] } as Partial<MatchPlayer>),
+  });
+  const views = bothSides([g, g]);
+  assert.equal(views.length, 2);
+  const byDet = groupStats(views, (v) => keysOf(v.me, 'detachment'));
+  assert.equal(byDet.find((x) => x.key === 'orks::Waaagh')!.winRate, 100);
+  assert.equal(byDet.find((x) => x.key === 'necrons::Awakened')!.winRate, 0);
+  const vsNecrons = groupStats(filterBy(views, 'faction', 'orks'), (v) => keysOf(v.opp, 'detachment'));
+  assert.equal(vsNecrons[0].key, 'necrons::Awakened');
+  assert.ok(wilson(1, 1).low < 0.6 && wilson(10, 10).low > 0.7);
+});

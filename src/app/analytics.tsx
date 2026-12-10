@@ -7,6 +7,8 @@ import { Card, colors, Label, Muted, Picker, Screen, StatRow, styles } from '@/c
 import { getFaction } from '@/data/factions';
 import {
   averageTimeline,
+  detachmentName,
+  keysOf,
   pct,
   primaryRates,
   record,
@@ -30,6 +32,8 @@ export default function Analytics() {
   const [games, setGames] = useState<Game[] | null>(null);
   const [myFaction, setMyFaction] = useState(ALL);
   const [oppFaction, setOppFaction] = useState(ALL);
+  const [myDet, setMyDet] = useState(ALL);
+  const [oppDet, setOppDet] = useState(ALL);
   const [open, setOpen] = useState<string | null>(null);
 
   useFocusEffect(
@@ -41,9 +45,13 @@ export default function Analytics() {
   const filtered = useMemo(
     () =>
       (games ?? []).filter(
-        (g) => (myFaction === ALL || g.me.faction === myFaction) && (oppFaction === ALL || g.opp.faction === oppFaction),
+        (g) =>
+          (myFaction === ALL || g.me.faction === myFaction) &&
+          (oppFaction === ALL || g.opp.faction === oppFaction) &&
+          (myDet === ALL || keysOf(g.me, 'detachment').includes(myDet)) &&
+          (oppDet === ALL || keysOf(g.opp, 'detachment').includes(oppDet)),
       ),
-    [games, myFaction, oppFaction],
+    [games, myFaction, oppFaction, myDet, oppDet],
   );
 
   if (!games) {
@@ -55,6 +63,10 @@ export default function Analytics() {
   }
 
   const myOptions = [...new Set(games.map((g) => g.me.faction))];
+  const detOptions = (side: 'me' | 'opp', faction: string) =>
+    [...new Set(games.filter((g) => faction === ALL || g[side].faction === faction).flatMap((g) => keysOf(g[side], 'detachment')))].map(
+      (k) => ({ value: k, label: `${detachmentName(k).name} · ${fname(detachmentName(k).faction)}` }),
+    );
   const oppOptions = [...new Set(games.map((g) => g.opp.faction))];
   const rec = record(filtered);
   const avg = averageTimeline(filtered);
@@ -97,13 +109,31 @@ export default function Analytics() {
             label="Mi ejército"
             value={myFaction}
             options={[{ value: ALL, label: 'Todos' }, ...myOptions.map((f) => ({ value: f, label: fname(f) }))]}
-            onChange={setMyFaction}
+            onChange={(v) => {
+              setMyFaction(v);
+              setMyDet(ALL);
+            }}
+          />
+          <Picker
+            label="Mi destacamento"
+            value={myDet}
+            options={[{ value: ALL, label: 'Todos' }, ...detOptions('me', myFaction)]}
+            onChange={setMyDet}
           />
           <Picker
             label="Contra"
             value={oppFaction}
             options={[{ value: ALL, label: 'Todos los rivales' }, ...oppOptions.map((f) => ({ value: f, label: fname(f) }))]}
-            onChange={setOppFaction}
+            onChange={(v) => {
+              setOppFaction(v);
+              setOppDet(ALL);
+            }}
+          />
+          <Picker
+            label="Contra destacamento"
+            value={oppDet}
+            options={[{ value: ALL, label: 'Todos' }, ...detOptions('opp', oppFaction)]}
+            onChange={setOppDet}
           />
           <Muted>Solo cuentan partidas terminadas. Entre paréntesis, en cuántas se basa cada dato.</Muted>
         </Card>
