@@ -23,7 +23,6 @@ export default function MatchScreen() {
   const [showLayout, setShowLayout] = useState(false);
   const [showMission, setShowMission] = useState(false);
   const [showSummary, setShowSummary] = useState(false);
-  const [openCard, setOpenCard] = useState<string | null>(null);
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
 
   // Al cambiar de pestaña, la pantalla vuelve arriba.
@@ -115,6 +114,16 @@ export default function MatchScreen() {
 
   const drewThisRound = (p: MatchPlayer) =>
     secondaries.some((s) => s.match_player_id === p.id && s.drawn_round === round);
+  /** Cartas a mostrar en la ronda vista: la mano (si es la ronda en curso) y las completadas en esa ronda, en orden estable. */
+  const roundCards = (p: MatchPlayer) =>
+    secondaries
+      .filter(
+        (s) =>
+          s.match_player_id === p.id &&
+          ((s.outcome === 'active' && !finished && round === match?.current_round) ||
+            (s.outcome === 'scored' && s.round === round)),
+      )
+      .sort((x, y) => (x.drawn_round ?? x.round) - (y.drawn_round ?? y.round) || x.card.localeCompare(y.card));
   const cpSwapUsed = (p: MatchPlayer) =>
     secondaries.some((s) => s.match_player_id === p.id && s.discard_reason === 'cp_swap');
 
@@ -535,17 +544,29 @@ export default function MatchScreen() {
                 </>
               ) : (
                 <>
-                  {/* Mano: cartas tácticas robadas y aún sin resolver */}
-                  {isCurrent && hand(p).map((s) => (
-                    <View key={s.id} style={[styles.card, { padding: 10, marginBottom: 8 }]}>
+                  {/* Cartas de esta ronda: la mano y las ya completadas, en su sitio */}
+                  {roundCards(p).map((s) => {
+                    const done = s.outcome === 'scored';
+                    const editable = isCurrent;
+                    return (
+                    <View
+                      key={s.id}
+                      style={[
+                        styles.card,
+                        { padding: 10, marginBottom: 8 },
+                        done && { borderWidth: 1.5, borderColor: colors.win },
+                      ]}
+                    >
                       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
                         <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
                           <Text style={[styles.text, { fontWeight: '700', flexShrink: 1 }]}>{s.card}</Text>
                           <MissionInfoButton name={s.card} kind="secondary" />
                         </View>
-                        <Text style={[styles.text, { color: colors.accent, fontWeight: '700' }]}>{s.vp} PV</Text>
+                        <Text style={[styles.text, { color: done ? colors.win : colors.accent, fontWeight: '700' }]}>
+                          {done ? `✓ Completada +${s.vp}` : `${s.vp} PV`}
+                        </Text>
                       </View>
-                      {s.drawn_round && s.drawn_round < round ? <Muted>En la mano desde la ronda {s.drawn_round}</Muted> : null}
+                      {!done && s.drawn_round && s.drawn_round < round ? <Muted>En la mano desde la ronda {s.drawn_round}</Muted> : null}
                       {secondaryCard(s.card)?.max ? <Muted>Máximo {secondaryCard(s.card)!.max} PV por turno</Muted> : null}
                       {secondaryCard(s.card) ? (
                         <View style={{ marginTop: 6 }}>
@@ -554,40 +575,42 @@ export default function MatchScreen() {
                             round={round}
                             mode="tactical"
                             detail={s.detail ?? {}}
-                            disabled={finished}
+                            disabled={!editable}
                             onChange={(d) => setCardDetail(s, d, 'tactical')}
                           />
                         </View>
                       ) : (
-                        !finished && <Stepper value={s.vp} onChange={(v) => setSecondaryVp(s, v)} />
+                        editable && <Stepper value={s.vp} onChange={(v) => setSecondaryVp(s, v)} />
                       )}
-                      {!finished && s.vp > secRoom && (
+                      {editable && done && <Muted>Desmarca las casillas si te has equivocado y vuelve a la mano.</Muted>}
+                      {editable && !done && s.vp > secRoom && (
                         <Muted>
                           {secRoom === 0
                             ? 'Ya has llegado al tope de secundarias: esta carta no sumaría PV.'
                             : `Por el tope de secundarias solo contarán ${secRoom} PV.`}
                         </Muted>
                       )}
-                      {!finished && (
+                      {editable && !done && (
                         <View style={{ flexDirection: 'row', gap: 8, marginTop: 6 }}>
                           <View style={{ flex: 1 }}>
                             <Button variant="secondary" title="Descartar sin puntuar" onPress={() => resolveCard(s, 'discarded')} />
                           </View>
                         </View>
                       )}
-                      {!finished && freeSwapReason(p, s) && (
+                      {editable && !done && freeSwapReason(p, s) && (
                         <View style={{ marginTop: 6 }}>
                           <Muted>{freeSwapReason(p, s)}</Muted>
                           <Button variant="secondary" title="Cambiar gratis" onPress={() => swapCard(p, s, 'swap')} />
                         </View>
                       )}
-                      {!finished && !freeSwapReason(p, s) && !cpSwapUsed(p) && (
+                      {editable && !done && !freeSwapReason(p, s) && !cpSwapUsed(p) && (
                         <Pressable onPress={() => confirmCpSwap(p, s)} style={{ marginTop: 8 }}>
                           <Text style={{ color: colors.accent }}>Cambiar por 1 PM (una vez por partida)</Text>
                         </Pressable>
                       )}
                     </View>
-                  ))}
+                    );
+                  })}
                   {isCurrent && hand(p).length > 0 && (
                     <Muted>
                       Al final de tu turno, las cartas conseguidas puntúan y se descartan. Las que no consigas se quedan en la mano
@@ -597,59 +620,21 @@ export default function MatchScreen() {
                   {isCurrent && !drewThisRound(p) && (
                     <Button title={`Robar 2 cartas (ronda ${round})`} onPress={() => drawCards(p)} />
                   )}
-                  {mySecs.filter((s) => s.outcome !== 'active').map((s) => {
-                    const card = secondaryCard(s.card);
-                    const open = openCard === s.id && isCurrent && s.outcome === 'scored' && !!card;
-                    return (
-                      <View key={s.id} style={[styles.card, { padding: 10, marginBottom: 8, backgroundColor: colors.cardAlt }]}>
-                        <Pressable
-                          onPress={() => setOpenCard(open ? null : s.id)}
-                          onLongPress={() => isCurrent && s.outcome === 'discarded' && reopenCard(s)}
-                          style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}
-                        >
-                          <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
-                            <Text style={{ color: s.outcome === 'scored' ? colors.win : colors.muted, fontWeight: '900', marginRight: 6 }}>
-                              {s.outcome === 'scored' ? '✓' : '–'}
-                            </Text>
-                            <Text
-                              style={[
-                                styles.text,
-                                { flexShrink: 1 },
-                                s.outcome === 'discarded' && { color: colors.muted, textDecorationLine: 'line-through' },
-                              ]}
-                            >
-                              {s.card}
-                            </Text>
-                            <MissionInfoButton name={s.card} kind="secondary" />
-                          </View>
-                          <Text style={[styles.text, { color: s.outcome === 'scored' ? colors.accent : colors.muted, fontWeight: '700' }]}>
-                            {s.outcome === 'scored'
-                              ? `+${s.vp} PV`
-                              : s.discard_reason === 'swap'
-                                ? 'cambiada'
-                                : s.discard_reason === 'cp_swap'
-                                  ? 'cambiada (1 PM)'
-                                  : 'descartada'}
-                          </Text>
-                        </Pressable>
-                        {open && card && (
-                          <View style={{ marginTop: 8 }}>
-                            <RuleChecklist
-                              card={card}
-                              round={round}
-                              mode="tactical"
-                              detail={s.detail ?? {}}
-                              onChange={(d) => setCardDetail(s, d, 'tactical')}
-                            />
-                            <Muted>Desmarca todo para devolverla a la mano.</Muted>
-                          </View>
-                        )}
+                  {mySecs.filter((s) => s.outcome === 'discarded').map((s) => (
+                    <Pressable
+                      key={s.id}
+                      onLongPress={() => isCurrent && reopenCard(s)}
+                      style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 4 }}
+                    >
+                      <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
+                        <Text style={[styles.text, { color: colors.muted, textDecorationLine: 'line-through', flexShrink: 1 }]}>{s.card}</Text>
+                        <MissionInfoButton name={s.card} kind="secondary" />
                       </View>
-                    );
-                  })}
-                  {isCurrent && mySecs.some((s) => s.outcome === 'scored') && (
-                    <Muted>Toca una carta conseguida para corregirla.</Muted>
-                  )}
+                      <Text style={[styles.text, { color: colors.muted }]}>
+                        {s.discard_reason === 'swap' ? 'cambiada' : s.discard_reason === 'cp_swap' ? 'cambiada (1 PM)' : 'descartada'}
+                      </Text>
+                    </Pressable>
+                  ))}
                 </>
               )}
             </Card>
