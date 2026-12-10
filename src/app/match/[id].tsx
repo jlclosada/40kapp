@@ -2,7 +2,6 @@ import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router
 import { type ComponentRef, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, Text, View } from 'react-native';
 import { Button, Card, colors, Label, Muted, radius, Screen, Stepper, styles } from '@/components/ui';
-import { getFaction } from '@/data/factions';
 import { DispositionBadge } from '@/components/army';
 import { LayoutViewer } from '@/components/layout-viewer';
 import { FactionIcon } from '@/components/icons';
@@ -24,6 +23,7 @@ export default function MatchScreen() {
   const [showLayout, setShowLayout] = useState(false);
   const [showMission, setShowMission] = useState(false);
   const [showSummary, setShowSummary] = useState(false);
+  const [openCard, setOpenCard] = useState<string | null>(null);
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
 
   // Al cambiar de pestaña, la pantalla vuelve arriba.
@@ -210,7 +210,18 @@ export default function MatchScreen() {
   function setCardDetail(s: SecondaryScore, detail: RuleDetail, mode: 'fixed' | 'tactical') {
     const card = secondaryCard(s.card);
     if (!card) return;
-    setSecondaryVp(s, vpFromDetail(card, detail, round, mode), detail);
+    const vp = vpFromDetail(card, detail, round, mode);
+    if (mode === 'fixed') return setSecondaryVp(s, vp, detail);
+    // Táctica: al marcarla puntúa al momento y se cierra; si se desmarca todo, vuelve a la mano.
+    updateCard(s, vp > 0
+      ? { vp, detail, outcome: 'scored', round, discard_reason: null }
+      : { vp: 0, detail, outcome: 'active', discard_reason: null });
+  }
+
+  async function updateCard(s: SecondaryScore, patch: Partial<SecondaryScore>) {
+    setSecondaries((ss) => ss.map((x) => (x.id === s.id ? { ...x, ...patch } : x)));
+    const { error } = await supabase.from('secondary_scores').update(patch).eq('id', s.id);
+    if (error) Alert.alert('Error', error.message);
   }
 
   /** Secundarias fijas: una fila por carta y ronda, creada al marcar la primera condición. */
@@ -285,33 +296,39 @@ export default function MatchScreen() {
   return (
     <Screen>
       <Stack.Screen options={{ title: 'Partida' }} />
-      <ScrollView ref={scrollRef} stickyHeaderIndices={[1]} contentContainerStyle={{ padding: 16, paddingBottom: 48 }}>
-        {/* Marcador */}
-        <Card>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-around' }}>
-            {players.map((p) => (
-              <View key={p.id} style={{ alignItems: 'center', flex: 1 }}>
-                <Text style={[styles.text, { fontWeight: '700' }]} numberOfLines={1}>
-                  {playerName(p)}
-                </Text>
-                <Muted>{getFaction(p.faction)?.name ?? p.faction}</Muted>
-                <Text style={{ color: colors.accent, fontSize: 40, fontWeight: '800' }}>{scores[p.id]?.total ?? 0}</Text>
-                <Muted>
-                  P {scores[p.id]?.primary}/{CAPS.primaryTotal} · S {scores[p.id]?.secondary}/{CAPS.secondaryTotal}
-                  {p.battle_ready ? ` · BR ${CAPS.battleReady}` : ''}
-                </Muted>
-                {p.result && (
-                  <Text style={{ color: p.result === 'win' ? colors.win : p.result === 'loss' ? colors.danger : colors.muted, fontWeight: '700' }}>
-                    {p.result === 'win' ? 'Victoria' : p.result === 'loss' ? 'Derrota' : 'Empate'}
-                  </Text>
-                )}
-              </View>
-            ))}
-          </View>
-        </Card>
-
+      <ScrollView ref={scrollRef} stickyHeaderIndices={[0]} contentContainerStyle={{ padding: 16, paddingBottom: 48 }}>
         {/* Pestañas: una por ronda y el resumen (fijas arriba al desplazar) */}
-        <View style={{ backgroundColor: colors.bg, paddingVertical: 8 }}>
+        <View style={{ backgroundColor: colors.bg, paddingBottom: 8 }}>
+          {/* Marcador actual, siempre visible */}
+          {players.length === 2 && (
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                backgroundColor: colors.card,
+                borderRadius: radius.md,
+                padding: 10,
+                marginBottom: 8,
+              }}
+            >
+              {players.map((p, i) => (
+                <View key={p.id} style={{ flex: 1, flexDirection: i === 0 ? 'row' : 'row-reverse', alignItems: 'center', gap: 8 }}>
+                  <FactionIcon id={p.faction} size={34} />
+                  <View style={{ flex: 1, alignItems: i === 0 ? 'flex-start' : 'flex-end' }}>
+                    <Text style={[styles.text, { fontWeight: '700' }]} numberOfLines={1}>
+                      {playerName(p)}
+                    </Text>
+                    <Text style={[styles.muted, { fontSize: 11 }]}>
+                      P {scores[p.id]?.primary}/{CAPS.primaryTotal} · S {scores[p.id]?.secondary}/{CAPS.secondaryTotal}
+                    </Text>
+                  </View>
+                  <Text style={{ color: colors.accent, fontSize: 30, fontWeight: '800', minWidth: 40, textAlign: 'center' }}>
+                    {scores[p.id]?.total ?? 0}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          )}
           <View style={{ flexDirection: 'row', backgroundColor: colors.card, borderRadius: radius.md, padding: 4 }}>
             {Array.from({ length: BATTLE_ROUNDS }, (_, i) => i + 1).map((n) => {
               const selected = !showSummary && round === n;
@@ -541,15 +558,13 @@ export default function MatchScreen() {
                       )}
                       {!finished && (
                         <View style={{ flexDirection: 'row', gap: 8, marginTop: 6 }}>
+                          {s.vp > 0 && (
+                            <View style={{ flex: 1 }}>
+                              <Button title={`Puntuar (+${Math.min(s.vp, secRoom)})`} onPress={() => resolveCard(s, 'scored')} />
+                            </View>
+                          )}
                           <View style={{ flex: 1 }}>
-                            <Button
-                              title={`Conseguida (+${Math.min(s.vp, secRoom)})`}
-                              onPress={() => resolveCard(s, 'scored')}
-                              disabled={s.vp === 0}
-                            />
-                          </View>
-                          <View style={{ flex: 1 }}>
-                            <Button variant="secondary" title="Descartar" onPress={() => resolveCard(s, 'discarded')} />
+                            <Button variant="secondary" title="Descartar sin puntuar" onPress={() => resolveCard(s, 'discarded')} />
                           </View>
                         </View>
                       )}
@@ -575,31 +590,58 @@ export default function MatchScreen() {
                   {isCurrent && !drewThisRound(p) && (
                     <Button title={`Robar 2 cartas (ronda ${round})`} onPress={() => drawCards(p)} />
                   )}
-                  {mySecs.filter((s) => s.outcome !== 'active').map((s) => (
-                    <Pressable
-                      key={s.id}
-                      onLongPress={() => isCurrent && reopenCard(s)}
-                      style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 4 }}
-                    >
-                      <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
-                        <Text style={[styles.text, s.outcome === 'discarded' && { color: colors.muted, textDecorationLine: 'line-through' }]}>
-                          {s.card}
-                        </Text>
-                        <MissionInfoButton name={s.card} kind="secondary" />
+                  {mySecs.filter((s) => s.outcome !== 'active').map((s) => {
+                    const card = secondaryCard(s.card);
+                    const open = openCard === s.id && isCurrent && s.outcome === 'scored' && !!card;
+                    return (
+                      <View key={s.id} style={[styles.card, { padding: 10, marginBottom: 8, backgroundColor: colors.cardAlt }]}>
+                        <Pressable
+                          onPress={() => setOpenCard(open ? null : s.id)}
+                          onLongPress={() => isCurrent && s.outcome === 'discarded' && reopenCard(s)}
+                          style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}
+                        >
+                          <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
+                            <Text style={{ color: s.outcome === 'scored' ? colors.win : colors.muted, fontWeight: '900', marginRight: 6 }}>
+                              {s.outcome === 'scored' ? '✓' : '–'}
+                            </Text>
+                            <Text
+                              style={[
+                                styles.text,
+                                { flexShrink: 1 },
+                                s.outcome === 'discarded' && { color: colors.muted, textDecorationLine: 'line-through' },
+                              ]}
+                            >
+                              {s.card}
+                            </Text>
+                            <MissionInfoButton name={s.card} kind="secondary" />
+                          </View>
+                          <Text style={[styles.text, { color: s.outcome === 'scored' ? colors.accent : colors.muted, fontWeight: '700' }]}>
+                            {s.outcome === 'scored'
+                              ? `+${s.vp} PV`
+                              : s.discard_reason === 'swap'
+                                ? 'cambiada'
+                                : s.discard_reason === 'cp_swap'
+                                  ? 'cambiada (1 PM)'
+                                  : 'descartada'}
+                          </Text>
+                        </Pressable>
+                        {open && card && (
+                          <View style={{ marginTop: 8 }}>
+                            <RuleChecklist
+                              card={card}
+                              round={round}
+                              mode="tactical"
+                              detail={s.detail ?? {}}
+                              onChange={(d) => setCardDetail(s, d, 'tactical')}
+                            />
+                            <Muted>Desmarca todo para devolverla a la mano.</Muted>
+                          </View>
+                        )}
                       </View>
-                      <Text style={[styles.text, { color: s.outcome === 'scored' ? colors.accent : colors.muted }]}>
-                        {s.outcome === 'scored'
-                          ? `+${s.vp}`
-                          : s.discard_reason === 'swap'
-                            ? 'cambiada'
-                            : s.discard_reason === 'cp_swap'
-                              ? 'cambiada (1 PM)'
-                              : 'descartada'}
-                      </Text>
-                    </Pressable>
-                  ))}
-                  {isCurrent && mySecs.some((s) => s.outcome !== 'active') && (
-                    <Muted>Mantén pulsada una carta resuelta para devolverla a la mano.</Muted>
+                    );
+                  })}
+                  {isCurrent && mySecs.some((s) => s.outcome === 'scored') && (
+                    <Muted>Toca una carta conseguida para corregirla.</Muted>
                   )}
                 </>
               )}
