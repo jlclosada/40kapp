@@ -1,5 +1,6 @@
 import { Pressable, Text, TextInput, View } from 'react-native';
 import { DetachmentSelector } from '@/components/army';
+import { FactionIcon } from '@/components/icons';
 import { colors, Label, Picker } from '@/components/ui';
 import { ALLEGIANCE_LABEL, FACTIONS, getFaction, type Allegiance } from '@/data/factions';
 import type { ArmyList } from '@/lib/lists';
@@ -141,6 +142,7 @@ export function PlayerSlotCard({
         >
           <Text style={{ color: complete ? colors.onAccent : colors.muted, fontWeight: '800' }}>{complete ? '✓' : index + 1}</Text>
         </View>
+        {faction && <FactionIcon id={value.faction} size={34} />}
         <View style={{ flex: 1 }}>
           <Text style={{ color: name ? colors.text : colors.muted, fontSize: 16, fontWeight: '700' }} numberOfLines={1}>
             {name || `Jugador ${index + 1}`}

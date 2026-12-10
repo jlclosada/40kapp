@@ -17,7 +17,7 @@ import {
   styles,
 } from '@/components/ui';
 import { DetachmentSelector } from '@/components/army';
-import { Icon } from '@/components/icons';
+import { FactionIcon, Icon } from '@/components/icons';
 import { PlayerSlotCard, type PlayerSlotValue } from '@/components/roster';
 import { listsOf, listsOfMany, type ArmyList } from '@/lib/lists';
 import { memberName, membersOf, myTeamState, type ClubTeam } from '@/lib/teams';
@@ -549,7 +549,8 @@ function EntriesTab({
     editEntry === e.id && uid ? (
       <EntryEditor key={e.id} tournament={t} entry={e} entries={entries} onDone={doneEditing} onCancel={() => setEditEntry(null)} />
     ) : (
-      <View key={e.id} style={[styles.row, { flexDirection: 'row', alignItems: 'center' }]}>
+      <View key={e.id} style={[styles.row, { flexDirection: 'row', alignItems: 'center', gap: 10 }]}>
+        <FactionIcon id={e.faction} size={34} />
         <View style={{ flex: 1 }}>
           <Text style={styles.text}>{entryName(e)}</Text>
           <Muted>

@@ -1,4 +1,5 @@
-import Svg, { Circle, Path, Text as SvgText } from 'react-native-svg';
+import { Image, Text, View } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
 import { colors } from '@/components/ui';
 import { getFaction, type Allegiance } from '@/data/factions';
 
@@ -75,27 +76,71 @@ export function factionColor(id: string | null | undefined): string {
   return (id && FACTION_COLOR[id]) || colors.muted;
 }
 
-/** Iniciales de la facción: "Space Marines" → "SM", "Orks" → "OR". */
-function monogram(name: string): string {
-  const words = name.replace(/[^A-Za-z ]/g, '').split(' ').filter((w) => w && w !== 'of' && w !== 'the');
-  return (words.length > 1 ? words[0][0] + words[1][0] : name.slice(0, 2)).toUpperCase();
-}
+/** Emblemas de facción (PNG blancos con fondo transparente, aportados por Jose). */
+const FACTION_EMBLEM: Record<string, number> = {
+  'space-marines': require('../../assets/factions/space-marines.png'),
+  'black-templars': require('../../assets/factions/black-templars.png'),
+  'blood-angels': require('../../assets/factions/blood-angels.png'),
+  'dark-angels': require('../../assets/factions/dark-angels.png'),
+  'deathwatch': require('../../assets/factions/deathwatch.png'),
+  'space-wolves': require('../../assets/factions/space-wolves.png'),
+  'grey-knights': require('../../assets/factions/grey-knights.png'),
+  'astra-militarum': require('../../assets/factions/astra-militarum.png'),
+  'adepta-sororitas': require('../../assets/factions/adepta-sororitas.png'),
+  'adeptus-mechanicus': require('../../assets/factions/adeptus-mechanicus.png'),
+  'imperial-knights': require('../../assets/factions/imperial-knights.png'),
+  'adeptus-custodes': require('../../assets/factions/adeptus-custodes.png'),
+  'imperial-agents': require('../../assets/factions/imperial-agents.png'),
+  'chaos-space-marines': require('../../assets/factions/chaos-space-marines.png'),
+  'world-eaters': require('../../assets/factions/world-eaters.png'),
+  'emperors-children': require('../../assets/factions/emperors-children.png'),
+  'death-guard': require('../../assets/factions/death-guard.png'),
+  'thousand-sons': require('../../assets/factions/thousand-sons.png'),
+  'chaos-knights': require('../../assets/factions/chaos-knights.png'),
+  'chaos-daemons': require('../../assets/factions/chaos-daemons.png'),
+  'orks': require('../../assets/factions/orks.png'),
+  'aeldari': require('../../assets/factions/aeldari.png'),
+  'drukhari': require('../../assets/factions/drukhari.png'),
+  'tyranids': require('../../assets/factions/tyranids.png'),
+  'genestealer-cults': require('../../assets/factions/genestealer-cults.png'),
+  'necrons': require('../../assets/factions/necrons.png'),
+  'leagues-of-votann': require('../../assets/factions/leagues-of-votann.png'),
+  'tau-empire': require('../../assets/factions/tau-empire.png'),
+};
 
-/**
- * Emblema propio de una facción: medallón con el color de la facción, anillo del bando
- * (Imperium, Caos o Xenos) e iniciales. No reproduce ningún emblema oficial.
- */
+/** Emblema de una facción sobre un medallón con su color y el anillo de su bando. */
 export function FactionIcon({ id, size = 40 }: { id: string | null | undefined; size?: number }) {
   const f = getFaction(id);
-  const fill = factionColor(id);
+  const emblem = id ? FACTION_EMBLEM[id] : undefined;
   const ring = f ? ALLEGIANCE_RING[f.allegiance] : colors.border;
   return (
-    <Svg width={size} height={size} viewBox="0 0 40 40">
-      <Circle cx={20} cy={20} r={19} fill={colors.cardAlt} stroke={ring} strokeWidth={1.5} />
-      <Circle cx={20} cy={20} r={15} fill={fill} opacity={0.9} />
-      <SvgText x={20} y={24.5} fontSize={12.5} fontWeight="800" fill={colors.onAccent} textAnchor="middle">
-        {f ? monogram(f.name) : '?'}
-      </SvgText>
-    </Svg>
+    <View
+      style={{
+        width: size,
+        height: size,
+        borderRadius: size / 2,
+        borderWidth: 1.5,
+        borderColor: ring,
+        backgroundColor: colors.cardAlt,
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+    >
+      <View
+        style={{
+          width: size * 0.8,
+          height: size * 0.8,
+          borderRadius: size * 0.4,
+          backgroundColor: factionColor(id),
+          opacity: 0.35,
+          position: 'absolute',
+        }}
+      />
+      {emblem ? (
+        <Image source={emblem} style={{ width: size * 0.62, height: size * 0.62 }} resizeMode="contain" />
+      ) : (
+        <Text style={{ color: colors.text, fontWeight: '800', fontSize: size * 0.32 }}>?</Text>
+      )}
+    </View>
   );
 }

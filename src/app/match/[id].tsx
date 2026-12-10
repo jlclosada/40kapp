@@ -5,6 +5,7 @@ import { Button, Card, Chip, colors, Label, Muted, Screen, Stepper, styles } fro
 import { getFaction } from '@/data/factions';
 import { DispositionBadge } from '@/components/army';
 import { LayoutViewer } from '@/components/layout-viewer';
+import { FactionIcon } from '@/components/icons';
 import { MissionInfoButton, RuleChecklist } from '@/components/mission-info';
 import { primaryCard, secondaryCard, vpFromDetail, type RuleDetail } from '@/data/mission-cards';
 import { BATTLE_ROUNDS, SECONDARIES, type ForceDisposition, type LayoutOption } from '@/data/missions';
@@ -253,7 +254,9 @@ export default function MatchScreen() {
             </>
           )}
           {players.map((p) => (
-            <View key={p.id} style={{ marginTop: 8 }}>
+            <View key={p.id} style={{ marginTop: 10, flexDirection: 'row', gap: 10 }}>
+              <FactionIcon id={p.faction} size={40} />
+              <View style={{ flex: 1 }}>
               <Text style={styles.text}>
                 {playerName(p)}
                 {p.deploys_first ? ' · despliega primero' : ''}
@@ -264,6 +267,7 @@ export default function MatchScreen() {
                 {p.force_disposition && <DispositionBadge id={p.force_disposition as ForceDisposition} selected />}
                 <Text style={styles.text}>{p.primary_mission ?? 'Principal sin elegir'}</Text>
                 <MissionInfoButton name={p.primary_mission} kind="primary" />
+              </View>
               </View>
             </View>
           ))}
