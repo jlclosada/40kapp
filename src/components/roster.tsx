@@ -7,9 +7,9 @@ const ALLEGIANCES: Allegiance[] = ['imperium', 'chaos', 'xenos'];
 
 /** Color de cada bando para distinguir de un vistazo a los jugadores. */
 export const ALLEGIANCE_COLOR: Record<Allegiance, string> = {
-  imperium: '#c9a227',
-  chaos: '#c2413b',
-  xenos: '#3fae8a',
+  imperium: '#d9bf94',
+  chaos: '#d99a9a',
+  xenos: '#8fcfb4',
 };
 
 /** Facciones agrupadas por bando; las que ya lleva otro jugador del equipo salen bloqueadas. */
@@ -44,11 +44,11 @@ export function FactionGrid({
                     borderRadius: 16,
                     borderWidth: 1,
                     borderColor: selected ? ALLEGIANCE_COLOR[a] : colors.border,
-                    backgroundColor: selected ? ALLEGIANCE_COLOR[a] : blocked ? 'transparent' : '#23262c',
+                    backgroundColor: selected ? ALLEGIANCE_COLOR[a] : blocked ? 'transparent' : colors.cardAlt,
                     opacity: blocked ? 0.35 : 1,
                   }}
                 >
-                  <Text style={{ color: selected ? '#111' : colors.text, fontSize: 13 }}>
+                  <Text style={{ color: selected ? colors.onAccent : colors.text, fontSize: 13 }}>
                     {f.name}
                     {blocked ? ' · en uso' : ''}
                   </Text>
@@ -125,7 +125,7 @@ export function PlayerSlotCard({
             borderColor: complete ? accent : colors.border,
           }}
         >
-          <Text style={{ color: complete ? '#111' : colors.muted, fontWeight: '800' }}>{complete ? '✓' : index + 1}</Text>
+          <Text style={{ color: complete ? colors.onAccent : colors.muted, fontWeight: '800' }}>{complete ? '✓' : index + 1}</Text>
         </View>
         <View style={{ flex: 1 }}>
           <Text style={{ color: name ? colors.text : colors.muted, fontSize: 16, fontWeight: '700' }} numberOfLines={1}>
@@ -161,7 +161,7 @@ export function PlayerSlotCard({
                 placeholderTextColor={colors.muted}
                 style={{
                   color: colors.text,
-                  backgroundColor: '#23262c',
+                  backgroundColor: colors.cardAlt,
                   borderRadius: 8,
                   paddingHorizontal: 12,
                   paddingVertical: 10,

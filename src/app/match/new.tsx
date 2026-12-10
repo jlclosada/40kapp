@@ -13,7 +13,9 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DetachmentSelector, DispositionBadge } from '@/components/army';
 import { LayoutPicker } from '@/components/layout-viewer';
-import { Button, Card, Chip, ChipGroup, colors, Input, Label, Muted, Screen, styles } from '@/components/ui';
+import { FactionIcon } from '@/components/icons';
+import { Button, Card, Chip, ChipGroup, colors, Input, Label, Muted, Picker, Screen, styles } from '@/components/ui';
+import { listsOf, type ArmyList } from '@/lib/lists';
 import { ALLEGIANCE_LABEL, availableDispositions, FACTIONS, getFaction, type Allegiance } from '@/data/factions';
 import { getDisposition, layoutLabel, primaryFor, type ForceDisposition, type LayoutOption } from '@/data/missions';
 import { useAuth } from '@/lib/auth';
@@ -41,7 +43,6 @@ const emptyPlayer = (): PlayerForm => ({
 
 const STEPS = ['Tu ejército', 'Ejército rival', 'Misiones', 'Layout', 'Inicio'] as const;
 const POINT_PRESETS = ['1000', '2000', '3000'] as const;
-const ALLEGIANCES: Allegiance[] = ['imperium', 'chaos', 'xenos'];
 const d6 = () => 1 + Math.floor(Math.random() * 6);
 
 function StepTitle({ title, subtitle }: { title: string; subtitle?: string }) {
@@ -53,23 +54,6 @@ function StepTitle({ title, subtitle }: { title: string; subtitle?: string }) {
   );
 }
 
-function FactionGrid({ value, onChange }: { value: string | null; onChange: (id: string) => void }) {
-  return (
-    <>
-      {ALLEGIANCES.map((a) => (
-        <View key={a}>
-          <Label>{ALLEGIANCE_LABEL[a]}</Label>
-          <View style={styles.chipRow}>
-            {FACTIONS.filter((f) => f.allegiance === a).map((f) => (
-              <Chip key={f.id} label={f.name} selected={value === f.id} onPress={() => onChange(f.id)} />
-            ))}
-          </View>
-        </View>
-      ))}
-    </>
-  );
-}
-
 /** Al cambiar destacamentos, si solo queda una disposition posible se elige sola. */
 function withDetachments(p: PlayerForm, detachments: string[]): PlayerForm {
   const avail = availableDispositions(p.faction, detachments);
@@ -78,33 +62,71 @@ function withDetachments(p: PlayerForm, detachments: string[]): PlayerForm {
   return { ...p, detachments, disposition };
 }
 
-function ArmyPicker({ p, set, points }: { p: PlayerForm; set: (p: PlayerForm) => void; points: number }) {
+const factionOptions = FACTIONS.map((f) => ({ value: f.id, label: f.name, group: ALLEGIANCE_LABEL[f.allegiance] }));
+
+function ArmyPicker({
+  p,
+  set,
+  points,
+  lists,
+}: {
+  p: PlayerForm;
+  set: (p: PlayerForm) => void;
+  points: number;
+  lists: ArmyList[];
+}) {
   const f = getFaction(p.faction);
-  if (!f) {
-    return (
-      <FactionGrid value={p.faction} onChange={(v) => set({ ...p, faction: v, detachments: [], disposition: null })} />
-    );
-  }
   return (
     <>
-      <Card style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-        <Text style={[styles.text, { fontWeight: '700', fontSize: 18 }]}>{f.name}</Text>
-        <Chip label="Cambiar" onPress={() => set({ ...p, faction: null, detachments: [], disposition: null })} />
-      </Card>
+      {lists.length > 0 && (
+        <Picker
+          label="Usar una lista guardada"
+          placeholder="Elegir de mis listas…"
+          value={null}
+          options={lists.map((l) => ({
+            value: l.id,
+            label: `${l.name} · ${getFaction(l.faction)?.name ?? l.faction}${l.points ? ` · ${l.points} pts` : ''}`,
+          }))}
+          onChange={(id) => {
+            const l = lists.find((x) => x.id === id);
+            if (l) set(withDetachments({ ...p, faction: l.faction, armyList: l.raw, disposition: null }, l.detachments));
+          }}
+        />
+      )}
+      {f && (
+        <View style={[styles.card, { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.accentSoft }]}>
+          <FactionIcon id={p.faction} size={44} />
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.text, { fontWeight: '700', fontSize: 17 }]}>{f.name}</Text>
+            <Muted>{p.detachments.length ? p.detachments.join(' + ') : 'Elige destacamento'}</Muted>
+          </View>
+        </View>
+      )}
+      <Picker
+        label="Facción"
+        placeholder="Elegir facción…"
+        value={p.faction}
+        options={factionOptions}
+        onChange={(v) => set({ ...p, faction: v, detachments: [], disposition: null })}
+      />
       <DetachmentSelector
         factionId={p.faction}
         pointsLimit={points}
         value={p.detachments}
         onChange={(ds) => set(withDetachments(p, ds))}
       />
-      <Label>Lista de ejército (opcional)</Label>
-      <Input
-        placeholder="Pega la lista exportada (app de GW, New Recruit…)"
-        multiline
-        style={{ minHeight: 80, textAlignVertical: 'top' }}
-        value={p.armyList}
-        onChangeText={(t) => set({ ...p, armyList: t })}
-      />
+      {p.faction && (
+        <>
+          <Label>Lista de ejército (opcional)</Label>
+          <Input
+            placeholder="Pega la lista exportada de la app de Warhammer 40,000"
+            multiline
+            style={{ minHeight: 80, textAlignVertical: 'top' }}
+            value={p.armyList}
+            onChangeText={(t) => set({ ...p, armyList: t })}
+          />
+        </>
+      )}
     </>
   );
 }
@@ -159,7 +181,17 @@ export default function NewMatch() {
   const [firstTurn, setFirstTurn] = useState<1 | 2 | null>(null);
   const [lookup, setLookup] = useState<'idle' | 'found' | 'guest'>('idle');
   const [saving, setSaving] = useState(false);
+  const [myLists, setMyLists] = useState<ArmyList[]>([]);
+  const [oppLists, setOppLists] = useState<ArmyList[]>([]);
   const points = Number(pointsLimit);
+
+  // Listas guardadas de cada jugador registrado.
+  useEffect(() => {
+    listsOf(pairingId ? me.userId : session?.user.id).then(setMyLists);
+  }, [pairingId, me.userId, session]);
+  useEffect(() => {
+    listsOf(opp.userId).then(setOppLists);
+  }, [opp.userId]);
 
   // Partida de torneo: rellena rival, facciones y listas desde las inscripciones.
   useEffect(() => {
@@ -312,7 +344,7 @@ export default function NewMatch() {
                 value={pointsLimit}
                 onChange={(v) => v && setPointsLimit(v)}
               />
-              <ArmyPicker p={me} set={setMe} points={points} />
+              <ArmyPicker p={me} set={setMe} points={points} lists={myLists} />
             </>
           )}
 
@@ -331,7 +363,7 @@ export default function NewMatch() {
               />
               {lookup === 'found' && <Text style={{ color: colors.win, marginTop: -6, marginBottom: 8 }}>Usuario registrado ✓</Text>}
               {lookup === 'guest' && <Muted>No existe ese usuario: jugará como invitado.</Muted>}
-              <ArmyPicker p={opp} set={setOpp} points={points} />
+              <ArmyPicker p={opp} set={setOpp} points={points} lists={oppLists} />
             </>
           )}
 

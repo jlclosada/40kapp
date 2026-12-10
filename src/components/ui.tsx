@@ -11,16 +11,26 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+/**
+ * Paleta "pizarra y bruma": fondos azul pizarra, acento azul acero suave y
+ * un tono arena cálido para destacar. Colores de estado apagados (salvia, coral).
+ */
 export const colors = {
-  bg: '#101114',
-  card: '#1b1d22',
-  border: '#2c2f36',
-  text: '#ececec',
-  muted: '#9aa0a6',
-  accent: '#c9a227',
-  danger: '#d0453f',
-  win: '#3fae5a',
+  bg: '#12161d',
+  card: '#1a2029',
+  cardAlt: '#222a35',
+  border: '#2b3441',
+  text: '#e8ecf1',
+  muted: '#8b96a6',
+  accent: '#86b3d9',
+  accentSoft: '#1f2c3b',
+  onAccent: '#0f1722',
+  sand: '#d9bf94',
+  danger: '#e08585',
+  win: '#86c9a5',
 };
+
+export const radius = { sm: 8, md: 12, lg: 18 };
 
 export function Screen({ children }: { children: ReactNode }) {
   return <View style={{ flex: 1, backgroundColor: colors.bg }}>{children}</View>;
@@ -53,7 +63,7 @@ export function Button({
   variant?: 'primary' | 'secondary' | 'danger';
   disabled?: boolean;
 }) {
-  const bg = variant === 'primary' ? colors.accent : variant === 'danger' ? colors.danger : colors.card;
+  const bg = variant === 'primary' ? colors.accent : variant === 'danger' ? 'transparent' : colors.cardAlt;
   return (
     <Pressable
       accessibilityRole="button"
@@ -62,10 +72,18 @@ export function Button({
       style={({ pressed }) => [
         styles.button,
         { backgroundColor: bg, opacity: disabled ? 0.4 : pressed ? 0.75 : 1 },
-        variant === 'secondary' && { borderWidth: 1, borderColor: colors.border },
+        variant === 'danger' && { borderWidth: 1, borderColor: colors.danger },
       ]}
     >
-      <Text style={[styles.buttonText, variant === 'primary' && { color: '#111' }]}>{title}</Text>
+      <Text
+        style={[
+          styles.buttonText,
+          variant === 'primary' && { color: colors.onAccent },
+          variant === 'danger' && { color: colors.danger },
+        ]}
+      >
+        {title}
+      </Text>
     </Pressable>
   );
 }
@@ -80,7 +98,9 @@ export function Chip({ label, selected, onPress }: { label: string; selected?: b
       onPress={onPress}
       style={[styles.chip, selected && { backgroundColor: colors.accent, borderColor: colors.accent }]}
     >
-      <Text style={{ color: selected ? '#111' : colors.text, fontSize: 13 }}>{label}</Text>
+      <Text style={{ color: selected ? colors.onAccent : colors.text, fontSize: 14, fontWeight: selected ? '600' : '400' }}>
+        {label}
+      </Text>
     </Pressable>
   );
 }
@@ -190,23 +210,21 @@ export function StatRow({ label, value }: { label: string; value: string | numbe
 export const styles = StyleSheet.create({
   card: {
     backgroundColor: colors.card,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: colors.border,
-    padding: 14,
+    borderRadius: radius.lg,
+    padding: 16,
     marginBottom: 12,
   },
-  title: { color: colors.text, fontSize: 22, fontWeight: '700', marginBottom: 12 },
-  label: { color: colors.muted, fontSize: 12, fontWeight: '600', textTransform: 'uppercase', marginBottom: 6 },
-  muted: { color: colors.muted, fontSize: 14 },
+  title: { color: colors.text, fontSize: 24, fontWeight: '700', marginBottom: 12, letterSpacing: -0.3 },
+  label: { color: colors.muted, fontSize: 13, fontWeight: '600', marginBottom: 6 },
+  muted: { color: colors.muted, fontSize: 14, lineHeight: 20 },
   text: { color: colors.text, fontSize: 15 },
-  button: { borderRadius: 10, paddingVertical: 13, alignItems: 'center', marginVertical: 6 },
-  buttonText: { color: colors.text, fontWeight: '700', fontSize: 16 },
+  button: { borderRadius: radius.md, paddingVertical: 14, alignItems: 'center', marginVertical: 6 },
+  buttonText: { color: colors.text, fontWeight: '600', fontSize: 16 },
   input: {
-    backgroundColor: colors.card,
+    backgroundColor: colors.cardAlt,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 10,
+    borderRadius: radius.md,
     color: colors.text,
     paddingHorizontal: 12,
     paddingVertical: 11,
@@ -217,9 +235,10 @@ export const styles = StyleSheet.create({
   chip: {
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 16,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    backgroundColor: colors.cardAlt,
+    borderRadius: 20,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
   },
   row: { paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
   stepper: { flexDirection: 'row', alignItems: 'center' },
@@ -227,7 +246,7 @@ export const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: colors.border,
+    backgroundColor: colors.cardAlt,
     alignItems: 'center',
     justifyContent: 'center',
   },

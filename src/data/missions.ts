@@ -23,7 +23,7 @@ export const DISPOSITIONS: DispositionInfo[] = [
   {
     id: 'take-and-hold',
     name: 'Take and Hold',
-    color: '#3b82f6',
+    color: '#7fa7d9',
     primaryVs: {
       'take-and-hold': 'Battlefield Dominance',
       'purge-the-foe': 'Immovable Object',
@@ -35,7 +35,7 @@ export const DISPOSITIONS: DispositionInfo[] = [
   {
     id: 'purge-the-foe',
     name: 'Purge the Foe',
-    color: '#dc2626',
+    color: '#d98c8c',
     primaryVs: {
       'take-and-hold': 'Unstoppable Force',
       'purge-the-foe': 'Meatgrinder',
@@ -47,7 +47,7 @@ export const DISPOSITIONS: DispositionInfo[] = [
   {
     id: 'disruption',
     name: 'Disruption',
-    color: '#9333ea',
+    color: '#b39ddb',
     primaryVs: {
       'take-and-hold': 'Death Trap',
       'purge-the-foe': 'Delaying Action',
@@ -59,7 +59,7 @@ export const DISPOSITIONS: DispositionInfo[] = [
   {
     id: 'reconnaissance',
     name: 'Reconnaissance',
-    color: '#16a34a',
+    color: '#8fc9a3',
     primaryVs: {
       'take-and-hold': 'Reconnaissance Sweep',
       'purge-the-foe': 'Triangulation',
@@ -71,7 +71,7 @@ export const DISPOSITIONS: DispositionInfo[] = [
   {
     id: 'priority-assets',
     name: 'Priority Assets',
-    color: '#eab308',
+    color: '#e0c887',
     primaryVs: {
       'take-and-hold': 'Secure Asset',
       'purge-the-foe': 'Vital Link',

@@ -33,11 +33,15 @@ function RootStack() {
       screenOptions={{
         headerStyle: { backgroundColor: colors.bg },
         headerTintColor: colors.text,
+        headerShadowVisible: false,
+        headerBackButtonDisplayMode: 'minimal',
         contentStyle: { backgroundColor: colors.bg },
       }}
     >
       <Stack.Protected guard={!!session}>
-        <Stack.Screen name="index" options={{ title: 'Partidas' }} />
+        <Stack.Screen name="index" options={{ title: '' }} />
+        <Stack.Screen name="lists" options={{ title: 'Mis listas' }} />
+        <Stack.Screen name="team" options={{ title: 'Mi equipo' }} />
         <Stack.Screen name="profile" options={{ title: 'Mi perfil' }} />
         <Stack.Screen name="stats" options={{ title: 'Metagame' }} />
         <Stack.Screen name="match/new" options={{ title: 'Nueva partida' }} />
