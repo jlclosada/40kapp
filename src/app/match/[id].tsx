@@ -5,6 +5,8 @@ import { Button, Card, colors, Label, Muted, radius, Screen, Stepper, styles } f
 import { DispositionBadge } from '@/components/army';
 import { LayoutViewer } from '@/components/layout-viewer';
 import { FactionIcon } from '@/components/icons';
+import { RoundsChart, SERIES } from '@/components/charts';
+import { turningPoint } from '@/lib/analytics';
 import { MissionInfoButton, RuleChecklist } from '@/components/mission-info';
 import { primaryCard, secondaryCard, vpFromDetail, type RuleDetail } from '@/data/mission-cards';
 import { BATTLE_ROUNDS, SECONDARIES, type ForceDisposition, type LayoutOption } from '@/data/missions';
@@ -728,6 +730,30 @@ function Summary({
   const sb = scores[b.id];
   const roundOf = (sc: ScoreBreakdown | undefined, n: number) => sc?.rounds.find((r) => r.round === n);
   const cell = { flex: 1, textAlign: 'center' as const };
+  const cumulative = (sc: ScoreBreakdown | undefined) => {
+    let acc = 0;
+    return Array.from({ length: BATTLE_ROUNDS }, (_, i) => {
+      const r = roundOf(sc, i + 1);
+      acc += r ? r.primary + r.secondary : 0;
+      return acc;
+    });
+  };
+  const cumA = cumulative(sa);
+  const cumB = cumulative(sb);
+  const turn = turningPoint(cumA, cumB);
+  const leader = (i: number) => (cumA[i] > cumB[i] ? playerName(a) : playerName(b));
+  const gaps = cumA.map((v, i) => Math.abs(v - cumB[i]));
+  const bigSwing = gaps.reduce((best, _, i) => {
+    if (i === 0) return best;
+    const swing = Math.abs(cumA[i] - cumB[i] - (cumA[i - 1] - cumB[i - 1]));
+    return swing > best.swing ? { round: i + 1, swing } : best;
+  }, { round: 1, swing: Math.abs(cumA[0] - cumB[0]) });
+  const momentText =
+    turn != null
+      ? `Momento clave: en la ronda ${turn} ${leader(turn - 1)} se puso por delante${finished ? ' y ya no soltó la ventaja' : ''}.`
+      : cumA[4] === cumB[4] && cumA[4] === 0
+        ? 'Aún no hay puntos.'
+        : `${leader(4)} ${finished ? 'fue' : 'va'} por delante desde el principio. La mayor diferencia en una ronda fue en la ${bigSwing.round} (${bigSwing.swing} PV).`;
   return (
     <>
       <Card>
@@ -748,6 +774,18 @@ function Summary({
             </View>
           ))}
         </View>
+      </Card>
+
+      <Card>
+        <Label>Puntos acumulados por ronda</Label>
+        <RoundsChart
+          series={[
+            { label: playerName(a), color: SERIES.me, values: cumA },
+            { label: playerName(b), color: SERIES.opp, values: cumB, dashed: true },
+          ]}
+          highlight={turn}
+        />
+        <Muted>{momentText}</Muted>
       </Card>
 
       <Card>

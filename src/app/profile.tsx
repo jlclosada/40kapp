@@ -1,4 +1,4 @@
-import { useFocusEffect } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ScrollView, Text } from 'react-native';
 import { Button, Card, Label, Muted, Screen, StatRow, styles } from '@/components/ui';
@@ -75,6 +75,7 @@ export default function ProfileScreen() {
             ))}
           </Card>
         )}
+        <Button title="Ver mis estadísticas" onPress={() => router.push('/analytics')} />
         <Button variant="secondary" title="Cerrar sesión" onPress={() => supabase.auth.signOut()} />
       </ScrollView>
     </Screen>

@@ -16,6 +16,8 @@ import { LayoutPicker } from '@/components/layout-viewer';
 import { FactionIcon } from '@/components/icons';
 import { Button, Card, Chip, ChipGroup, colors, Input, Label, Muted, Picker, Screen, styles } from '@/components/ui';
 import { listsOf, type ArmyList } from '@/lib/lists';
+import { winChance, type Game } from '@/lib/analytics';
+import { loadGames } from '@/lib/analytics-data';
 import { ALLEGIANCE_LABEL, availableDispositions, FACTIONS, getFaction } from '@/data/factions';
 import { getDisposition, layoutLabel, primaryFor, type ForceDisposition, type LayoutOption } from '@/data/missions';
 import { useAuth } from '@/lib/auth';
@@ -184,6 +186,14 @@ export default function NewMatch() {
   const [myLists, setMyLists] = useState<ArmyList[]>([]);
   const [oppLists, setOppLists] = useState<ArmyList[]>([]);
   const points = Number(pointsLimit);
+  const [history, setHistory] = useState<Game[]>([]);
+  const myId = pairingId ? me.userId : session?.user.id;
+
+  // Historial del jugador para estimar sus opciones contra la facción rival.
+  useEffect(() => {
+    if (myId) loadGames(myId).then(setHistory);
+  }, [myId]);
+  const chance = opp.faction && history.length ? winChance(history, opp.faction, me.faction) : null;
 
   // Listas guardadas de cada jugador registrado.
   useEffect(() => {
@@ -364,6 +374,18 @@ export default function NewMatch() {
               {lookup === 'found' && <Text style={{ color: colors.win, marginTop: -6, marginBottom: 8 }}>Usuario registrado ✓</Text>}
               {lookup === 'guest' && <Muted>No existe ese usuario: jugará como invitado.</Muted>}
               <ArmyPicker p={opp} set={setOpp} points={points} lists={oppLists} />
+              {chance && (
+                <Card>
+                  <Text style={[styles.text, { fontWeight: '700' }]}>
+                    {`Contra ${getFaction(opp.faction)?.name ?? opp.faction} tienes un ${chance.pct.toLocaleString('es-ES')}% de probabilidades de ganar`}
+                  </Text>
+                  <Muted>
+                    {chance.games === 0
+                      ? 'Nunca has jugado contra ellos: es tu % general.'
+                      : `Según tus ${chance.games} partida${chance.games === 1 ? '' : 's'} contra ellos${me.faction ? ` con ${getFaction(me.faction)?.name}` : ''}.`}
+                  </Muted>
+                </Card>
+              )}
             </>
           )}
 
