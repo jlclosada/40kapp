@@ -637,7 +637,14 @@ function EntriesTab({
       )}
       {isTeam && uid && open && editTeam === null && (
         <Card>
-          {myClubRegistered ? (
+          {!myClubRegistered && myEntry ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <Icon name="check" color={colors.win} />
+              <Text style={[styles.text, { flex: 1 }]}>
+                Ya estás inscrito con <Text style={{ fontWeight: '700' }}>{teams.find((x) => x.id === myEntry.team_id)?.name ?? 'tu equipo'}</Text>.
+              </Text>
+            </View>
+          ) : myClubRegistered ? (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
               <Icon name="check" color={colors.win} />
               <Text style={[styles.text, { flex: 1 }]}>
