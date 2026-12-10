@@ -334,16 +334,16 @@ export default function MatchScreen() {
                   </Text>
                 ) : null,
                 <View key={p.id} style={{ flex: 1, flexDirection: i === 0 ? 'row' : 'row-reverse', alignItems: 'center', gap: 8 }}>
-                  <FactionIcon id={p.faction} size={34} />
+                  <FactionIcon id={p.faction} size={30} />
                   <View style={{ flex: 1, alignItems: i === 0 ? 'flex-start' : 'flex-end' }}>
                     <Text style={[styles.text, { fontWeight: '700' }]} numberOfLines={1}>
                       {playerName(p)}
                     </Text>
-                    <Text style={[styles.muted, { fontSize: 11 }]}>
-                      P {scores[p.id]?.primary}/{CAPS.primaryTotal} · S {scores[p.id]?.secondary}/{CAPS.secondaryTotal}
+                    <Text style={[styles.muted, { fontSize: 11 }]} numberOfLines={1}>
+                      P{scores[p.id]?.primary} · S{scores[p.id]?.secondary}
                     </Text>
                   </View>
-                  <Text style={{ color: colors.accent, fontSize: 30, fontWeight: '800', minWidth: 40, textAlign: 'center' }}>
+                  <Text style={{ color: colors.accent, fontSize: 26, fontWeight: '800', minWidth: 34, textAlign: 'center' }}>
                     {scores[p.id]?.total ?? 0}
                   </Text>
                 </View>,
