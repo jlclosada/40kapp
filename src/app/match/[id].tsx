@@ -48,7 +48,7 @@ export default function MatchScreen() {
     setRounds((rs as RoundScore[]) ?? []);
     // Cartas tácticas marcadas antes de que marcar = puntuar: se dan por conseguidas.
     let secs = (ss as SecondaryScore[]) ?? [];
-    const pending = secs.filter((s) => s.outcome === 'active' && s.vp > 0);
+    const pending = secs.filter((s) => s.outcome === 'active' && s.vp > 0 && s.round <= (m?.current_round ?? 0));
     if (pending.length && m?.status !== 'finished') {
       await supabase.from('secondary_scores').update({ outcome: 'scored' }).in('id', pending.map((s) => s.id));
       secs = secs.map((s) => (pending.includes(s) ? { ...s, outcome: 'scored' as const } : s));
