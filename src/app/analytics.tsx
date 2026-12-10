@@ -81,6 +81,7 @@ export default function Analytics() {
                   color={color}
                 />
               ))}
+              <Muted>Por ronda: de las veces que la tenías en la mano en esa ronda, cuántas la completaste.</Muted>
               <Muted>{`PV medios cuando la completas: ${r.overall.done ? fmt(Math.round((10 * r.vp) / r.overall.done) / 10) : 0}`}</Muted>
             </View>
           )}
@@ -140,7 +141,7 @@ export default function Analytics() {
                   { label: oppFaction === ALL ? 'Rivales' : fname(oppFaction), color: SERIES.opp, values: avg.opp, dashed: true },
                 ]}
               />
-              <Muted>{`Media de ${filtered.length} partida${filtered.length === 1 ? '' : 's'}. Toca una ronda para ver los puntos.`}</Muted>
+              <Muted>{`Sin los PV de pintado. Media de ${filtered.length} partida${filtered.length === 1 ? '' : 's'}. Toca una ronda para ver los puntos.`}</Muted>
             </Card>
 
             <Card>
@@ -156,7 +157,7 @@ export default function Analytics() {
                 const id = `prim:${p.mission}`;
                 return (
                   <Pressable key={id} onPress={() => setOpen(open === id ? null : id)}>
-                    <StatRow label={`${p.mission} (${p.games})`} value={`${fmt(Math.round(p.avgVp * 10) / 10)} PV`} />
+                    <StatRow label={`${p.mission} (${p.games})`} value={`${fmt(Math.round(p.avgVp * 10) / 10)} PV de media`} />
                     {open === id && (
                       <View style={{ paddingLeft: 12, marginBottom: 6 }}>
                         {ROUNDS.map((n) => (

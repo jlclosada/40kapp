@@ -9,7 +9,7 @@ import {
   View,
   type TextInputProps,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 /**
  * Paleta "pizarra y bruma": fondos azul pizarra, acento azul acero suave y
@@ -141,6 +141,7 @@ export function Picker({
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
+  const insets = useSafeAreaInsets();
   const current = options.find((o) => o.value === value);
   const filtered = options.filter((o) => o.label.toLowerCase().includes(query.toLowerCase()));
 
@@ -151,7 +152,7 @@ export function Picker({
         <Text style={{ color: current ? colors.text : colors.muted }}>{current?.label ?? placeholder}</Text>
       </Pressable>
       <Modal visible={open} animationType="slide" onRequestClose={() => setOpen(false)}>
-        <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg, padding: 16 }}>
+        <View style={{ flex: 1, backgroundColor: colors.bg, padding: 16, paddingTop: insets.top + 16, paddingBottom: insets.bottom + 16 }}>
           <Title>{label}</Title>
           <Input placeholder="Buscar" value={query} onChangeText={setQuery} autoFocus />
           <FlatList
@@ -178,7 +179,7 @@ export function Picker({
             )}
           />
           <Button title="Cerrar" variant="secondary" onPress={() => setOpen(false)} />
-        </SafeAreaView>
+        </View>
       </Modal>
     </View>
   );

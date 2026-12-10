@@ -786,6 +786,7 @@ function Summary({
           highlight={turn}
         />
         <Muted>{momentText}</Muted>
+        {(a.battle_ready || b.battle_ready) && <Muted>La gráfica no incluye los 10 PV de ejército pintado, que se suman al final.</Muted>}
       </Card>
 
       <Card>

@@ -120,7 +120,7 @@ export default function Home() {
             </View>
             <View style={{ flexDirection: 'row', gap: 10, marginBottom: 22 }}>
               <SmallLink icon="user" title="Mi perfil" onPress={() => router.push('/profile')} />
-              <SmallLink icon="chart" title="Mis estadísticas" onPress={() => router.push('/analytics')} />
+              <SmallLink icon="chart" title="Estadísticas" onPress={() => router.push('/analytics')} />
               <SmallLink icon="chart" title="Metagame" onPress={() => router.push('/stats')} />
             </View>
             <Text style={{ color: colors.text, fontSize: 18, fontWeight: '700', marginBottom: 10 }}>Tus partidas</Text>
