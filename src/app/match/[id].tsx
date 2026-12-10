@@ -311,7 +311,12 @@ export default function MatchScreen() {
                 marginBottom: 8,
               }}
             >
-              {players.map((p, i) => (
+              {players.map((p, i) => [
+                i === 1 ? (
+                  <Text key="sep" style={{ color: colors.muted, fontSize: 22, fontWeight: '700', marginHorizontal: 6 }}>
+                    –
+                  </Text>
+                ) : null,
                 <View key={p.id} style={{ flex: 1, flexDirection: i === 0 ? 'row' : 'row-reverse', alignItems: 'center', gap: 8 }}>
                   <FactionIcon id={p.faction} size={34} />
                   <View style={{ flex: 1, alignItems: i === 0 ? 'flex-start' : 'flex-end' }}>
@@ -325,8 +330,8 @@ export default function MatchScreen() {
                   <Text style={{ color: colors.accent, fontSize: 30, fontWeight: '800', minWidth: 40, textAlign: 'center' }}>
                     {scores[p.id]?.total ?? 0}
                   </Text>
-                </View>
-              ))}
+                </View>,
+              ])}
             </View>
           )}
           <View style={{ flexDirection: 'row', backgroundColor: colors.card, borderRadius: radius.md, padding: 4 }}>
