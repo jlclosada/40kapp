@@ -607,7 +607,7 @@ export default function MatchScreen() {
           );
         })}
 
-        {!finished && round < BATTLE_ROUNDS && (
+        {isCurrent && round < BATTLE_ROUNDS && (
           <Button title={`Pasar a la ronda ${round + 1}`} onPress={() => goToRound(round + 1)} />
         )}
         {(finished || round === BATTLE_ROUNDS) && <Button title="Ver resumen" onPress={() => setShowSummary(true)} />}

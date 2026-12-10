@@ -138,7 +138,16 @@ export function RuleChecklist({
     onChange(next);
   };
   const row = (key: string, rule: ScoringRule) => (
-    <RuleRow key={key} rule={rule} n={detail[key] ?? 0} max={allowedMax(card, key, detail)} disabled={disabled} onSet={(n) => set(key, n)} />
+    <RuleRow
+      key={key}
+      rule={rule}
+      n={detail[key] ?? 0}
+      // Una carta con tope (p. ej. 5 PV por turno) no deja subir el contador más allá de ese tope.
+      max={Math.min(allowedMax(card, key, detail), card.max && rule.vp > 0 ? Math.ceil(card.max / rule.vp) : Infinity)}
+      cap={card.max}
+      disabled={disabled}
+      onSet={(n) => set(key, n)}
+    />
   );
 
   if (!byTurn) return <View style={{ gap: 6 }}>{rules.map(({ index, rule }) => row(`${index}`, rule))}</View>;
@@ -174,12 +183,14 @@ function RuleRow({
   rule,
   n,
   max,
+  cap,
   disabled,
   onSet,
 }: {
   rule: ScoringRule;
   n: number;
   max: number;
+  cap?: number;
   disabled?: boolean;
   onSet: (n: number) => void;
 }) {
@@ -219,7 +230,7 @@ function RuleRow({
           <Stepper value={n} max={Math.max(n, max)} onChange={(v) => onSet(Math.min(v, Math.max(n, max)))} />
         ))}
       <Text style={{ color: n ? colors.accent : colors.muted, width: 34, textAlign: 'right', fontWeight: '700' }}>
-        {n ? `+${n * rule.vp}` : ''}
+        {n ? `+${Math.min(n * rule.vp, cap ?? Infinity)}` : ''}
       </Text>
     </View>
   );
