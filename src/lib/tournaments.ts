@@ -88,7 +88,7 @@ export async function loadTournament(id: string): Promise<TournamentData | null>
     : { data: [] };
   const pairingIds = ((pairings.data as Pairing[]) ?? []).map((p) => p.id);
   const matches = pairingIds.length
-    ? await supabase.from('matches').select('id, pairing_id, created_at').in('pairing_id', pairingIds).order('created_at')
+    ? await supabase.from('matches').select('id, pairing_id, played_at').in('pairing_id', pairingIds).order('played_at')
     : { data: [] };
   const matchByPairing: Record<string, string> = {};
   for (const m of (matches.data as { id: string; pairing_id: string }[]) ?? []) matchByPairing[m.pairing_id] ??= m.id;
