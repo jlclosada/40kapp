@@ -357,6 +357,20 @@ export default function MatchScreen() {
     );
   }
 
+  // Borrador: el rival se ha unido por QR mientras el creador termina de preparar la partida.
+  if (match.status === 'setup') {
+    return (
+      <Screen>
+        <Stack.Screen options={{ title: 'Partida' }} />
+        <View style={{ flex: 1, justifyContent: 'center', padding: 24, gap: 12, alignItems: 'center' }}>
+          <ActivityIndicator color={colors.accent} />
+          <Text style={[styles.text, { fontWeight: '700', textAlign: 'center' }]}>Te has unido a la partida</Text>
+          <Muted>Tu rival está terminando de prepararla (ejércitos, misiones y layout). Se abrirá sola en cuanto empiece.</Muted>
+        </View>
+      </Screen>
+    );
+  }
+
   return (
     <Screen>
       <Stack.Screen options={{ title: 'Partida' }} />
