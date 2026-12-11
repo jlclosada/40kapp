@@ -115,6 +115,9 @@ export default function Home() {
               <Tile icon="trophy" title="Torneos" subtitle="Inscríbete y juega" onPress={() => router.push('/tournaments')} />
             </View>
             <View style={{ flexDirection: 'row', gap: 10, marginBottom: 10 }}>
+              <SmallLink icon="qr" title="Unirme a una partida (QR o código)" onPress={() => router.push('/join')} />
+            </View>
+            <View style={{ flexDirection: 'row', gap: 10, marginBottom: 10 }}>
               <Tile icon="list" title="Mis listas" subtitle="Guarda tus ejércitos" onPress={() => router.push('/lists')} />
               <Tile icon="users" title="Mi equipo" subtitle="Tu equipo de torneos" onPress={() => router.push('/team')} />
             </View>

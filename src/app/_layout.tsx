@@ -47,6 +47,8 @@ function RootStack() {
         <Stack.Screen name="analytics" options={{ title: 'Mis estadísticas' }} />
         <Stack.Screen name="match/new" options={{ title: 'Nueva partida' }} />
         <Stack.Screen name="match/[id]" options={{ title: 'Partida' }} />
+        <Stack.Screen name="join/index" options={{ title: 'Unirme a una partida' }} />
+        <Stack.Screen name="join/[code]" options={{ title: 'Unirme' }} />
         <Stack.Screen name="tournaments" options={{ title: 'Torneos' }} />
         <Stack.Screen name="tournament/new" options={{ title: 'Nuevo torneo' }} />
         <Stack.Screen name="tournament/[id]" options={{ title: 'Torneo' }} />

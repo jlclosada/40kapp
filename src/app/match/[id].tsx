@@ -12,6 +12,9 @@ import { primaryCard, secondaryCard, vpFromDetail, type RuleDetail } from '@/dat
 import { BATTLE_ROUNDS, SECONDARIES, type ForceDisposition, type LayoutOption } from '@/data/missions';
 import { CAPS, computeScore, resultFor, type ScoreBreakdown } from '@/lib/scoring';
 import { supabase } from '@/lib/supabase';
+import { useAuth } from '@/lib/auth';
+import { ensureJoinCode, joinUrl } from '@/lib/join';
+import QRCode from 'react-native-qrcode-svg';
 import { playerName, type Match, type MatchPlayer, type RoundScore, type SecondaryScore } from '@/lib/types';
 
 export default function MatchScreen() {
@@ -24,6 +27,9 @@ export default function MatchScreen() {
   const [showLists, setShowLists] = useState(false);
   const [showLayout, setShowLayout] = useState(false);
   const [showMission, setShowMission] = useState(false);
+  const [invite, setInvite] = useState<string | null>(null);
+  const { session } = useAuth();
+  const myUid = session?.user.id;
   const [showSummary, setShowSummary] = useState(false);
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
 
@@ -67,6 +73,32 @@ export default function MatchScreen() {
     }, [load]),
   );
 
+  // En vivo: cualquier cambio de la partida (puntos, cartas, jugadores) recarga la pantalla en los dos móviles.
+  const playerKey = players.map((p) => p.id).join(',');
+  useEffect(() => {
+    if (!id) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const refresh = () => {
+      clearTimeout(timer);
+      timer = setTimeout(load, 300);
+    };
+    const channel = supabase
+      .channel(`match-${id}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'matches', filter: `id=eq.${id}` }, refresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'match_players', filter: `match_id=eq.${id}` }, refresh);
+    if (playerKey) {
+      const filter = `match_player_id=in.(${playerKey})`;
+      channel
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'round_scores', filter }, refresh)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'secondary_scores', filter }, refresh);
+    }
+    channel.subscribe();
+    return () => {
+      clearTimeout(timer);
+      supabase.removeChannel(channel);
+    };
+  }, [id, playerKey, load]);
+
   const scores = useMemo(() => {
     const out: Record<string, ScoreBreakdown> = {};
     for (const p of players) {
@@ -91,6 +123,20 @@ export default function MatchScreen() {
   }
 
   const finished = match.status === 'finished';
+  // Con los dos jugadores en la app, cada uno apunta solo sus puntos y ve los del rival.
+  const iPlay = players.some((p) => p.user_id === myUid);
+  const bothLinked = players.length === 2 && players.every((p) => p.user_id);
+  const lockedFor = (p: MatchPlayer) => bothLinked && iPlay && p.user_id !== myUid;
+  const canInvite = !finished && players.some((p) => !p.user_id) && (iPlay || match.created_by === myUid);
+
+  async function showInvite() {
+    try {
+      setInvite(await ensureJoinCode(match!.id));
+    } catch (e) {
+      Alert.alert('Error', (e as Error).message);
+    }
+  }
+
   // La mano de cartas tácticas solo se juega en la ronda en curso.
   const isCurrent = !finished && round === match.current_round;
 
@@ -456,6 +502,33 @@ export default function MatchScreen() {
           </>
         ) : (
         <>
+        {canInvite && (
+          <Card>
+            {invite ? (
+              <View style={{ alignItems: 'center', gap: 10 }}>
+                <Text style={[styles.text, { fontWeight: '700' }]}>Que tu rival escanee este QR</Text>
+                <View style={{ padding: 12, backgroundColor: '#fff', borderRadius: 12 }}>
+                  <QRCode value={joinUrl(invite)} size={200} />
+                </View>
+                <Text style={{ color: colors.text, fontSize: 26, fontWeight: '800', letterSpacing: 6 }}>{invite}</Text>
+                <Muted>
+                  Con la cámara del móvil o en la app, en «Unirme a una partida». También puede escribir el código. Vale 24 horas.
+                </Muted>
+                <Pressable onPress={() => setInvite(null)}>
+                  <Text style={{ color: colors.accent }}>Ocultar</Text>
+                </Pressable>
+              </View>
+            ) : (
+              <Pressable onPress={showInvite} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.text, { fontWeight: '700' }]}>¿Tu rival tiene la app?</Text>
+                  <Muted>Invítale con un QR y cada uno apuntará sus puntos en su móvil, en vivo.</Muted>
+                </View>
+                <Text style={{ color: colors.accent, fontWeight: '700', marginLeft: 8 }}>Mostrar QR</Text>
+              </Pressable>
+            )}
+          </Card>
+        )}
         {players.map((p) => {
           const primaryRow = rounds.find((r) => r.match_player_id === p.id && r.round === round);
           const primary = primaryRow?.primary_vp ?? 0;
@@ -470,8 +543,11 @@ export default function MatchScreen() {
           // PV de secundaria que aún caben esta ronda (tope por ronda y por partida).
           const secRoom = Math.max(0, Math.min(CAPS.secondaryPerRound - secRound, CAPS.secondaryTotal - secTotal));
           const primTotal = scores[p.id]?.primary ?? 0;
+          const locked = lockedFor(p);
+          const ro = finished || locked;
           return (
             <Card key={p.id}>
+              {locked && <Muted>Lo apunta tu rival desde su móvil. Se actualiza en vivo.</Muted>}
               <Text style={[styles.text, { fontWeight: '700', marginBottom: 8 }]}>
                 {playerName(p)} · ronda {round}: {(roundScore?.primary ?? 0) + (roundScore?.secondary ?? 0)} PV
               </Text>
@@ -482,7 +558,7 @@ export default function MatchScreen() {
                   </Text>
                   <MissionInfoButton name={p.primary_mission} kind="primary" />
                 </View>
-                {finished || useChecklist ? (
+                {ro || useChecklist ? (
                   <Text style={[styles.text, { color: colors.accent, fontWeight: '700' }]}>{primary} PV</Text>
                 ) : (
                   <Stepper value={primary} max={CAPS.primaryPerRound} onChange={(v) => setPrimary(p, v)} />
@@ -498,7 +574,7 @@ export default function MatchScreen() {
                     round={round}
                     byTurn
                     detail={primaryRow?.primary_detail ?? {}}
-                    disabled={finished}
+                    disabled={ro}
                     onChange={(d) => setPrimary(p, vpFromDetail(pCard, d, round), d)}
                   />
                   {vpFromDetail(pCard, primaryRow?.primary_detail, round) > CAPS.primaryPerRound && (
@@ -536,7 +612,7 @@ export default function MatchScreen() {
                             round={round}
                             mode="fixed"
                             detail={s?.detail ?? {}}
-                            disabled={finished}
+                            disabled={ro}
                             onChange={(d) => setFixedDetail(p, cardName, d)}
                           />
                         )}
@@ -549,7 +625,7 @@ export default function MatchScreen() {
                   {/* Cartas de esta ronda: la mano y las ya completadas, en su sitio */}
                   {roundCards(p).map((s) => {
                     const done = s.outcome === 'scored';
-                    const editable = isCurrent;
+                    const editable = isCurrent && !locked;
                     return (
                     <View
                       key={s.id}
@@ -613,19 +689,19 @@ export default function MatchScreen() {
                     </View>
                     );
                   })}
-                  {isCurrent && hand(p).length > 0 && (
+                  {isCurrent && !locked && hand(p).length > 0 && (
                     <Muted>
                       Al final de tu turno, las cartas conseguidas puntúan y se descartan. Las que no consigas se quedan en la mano
                       para las siguientes rondas, o puedes descartar las que quieras (ganas 1 PM en total).
                     </Muted>
                   )}
-                  {isCurrent && !drewThisRound(p) && (
+                  {isCurrent && !locked && !drewThisRound(p) && (
                     <Button title={`Robar 2 cartas (ronda ${round})`} onPress={() => drawCards(p)} />
                   )}
                   {mySecs.filter((s) => s.outcome === 'discarded').map((s) => (
                     <Pressable
                       key={s.id}
-                      onLongPress={() => isCurrent && reopenCard(s)}
+                      onLongPress={() => isCurrent && !locked && reopenCard(s)}
                       style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 4 }}
                     >
                       <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
