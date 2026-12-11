@@ -529,7 +529,7 @@ export default function MatchScreen() {
             )}
           </Card>
         )}
-        {players.map((p) => {
+        {(iPlay ? [...players].sort((x, y) => Number(y.user_id === myUid) - Number(x.user_id === myUid)) : players).map((p) => {
           const primaryRow = rounds.find((r) => r.match_player_id === p.id && r.round === round);
           const primary = primaryRow?.primary_vp ?? 0;
           const pCard = primaryCard(p.primary_mission);
@@ -546,7 +546,7 @@ export default function MatchScreen() {
           const locked = lockedFor(p);
           const ro = finished || locked;
           return (
-            <Card key={p.id}>
+            <Card key={p.id} style={locked ? { opacity: 0.8 } : undefined}>
               {locked && <Muted>Lo apunta tu rival desde su móvil. Se actualiza en vivo.</Muted>}
               <Text style={[styles.text, { fontWeight: '700', marginBottom: 8 }]}>
                 {playerName(p)} · ronda {round}: {(roundScore?.primary ?? 0) + (roundScore?.secondary ?? 0)} PV
@@ -573,6 +573,7 @@ export default function MatchScreen() {
                     card={pCard}
                     round={round}
                     byTurn
+                    turnLabels={locked ? [`Turno de ${playerName(p)}`, 'Tu turno'] : undefined}
                     detail={primaryRow?.primary_detail ?? {}}
                     disabled={ro}
                     onChange={(d) => setPrimary(p, vpFromDetail(pCard, d, round), d)}

@@ -121,6 +121,7 @@ export function RuleChecklist({
   onChange,
   disabled,
   byTurn,
+  turnLabels = ['Tu turno', 'Turno del rival'],
 }: {
   card: MissionCard;
   round: number;
@@ -129,6 +130,8 @@ export function RuleChecklist({
   onChange: (detail: RuleDetail) => void;
   disabled?: boolean;
   byTurn?: boolean;
+  /** Títulos de las secciones "tu turno" / "turno del rival" (cambian si miras la tarjeta del rival). */
+  turnLabels?: [string, string];
 }) {
   const rules = rulesFor(card, round, mode);
   if (rules.length === 0) return <Text style={styles.muted}>Esta misión no puntúa en la ronda {round}.</Text>;
@@ -158,10 +161,10 @@ export function RuleChecklist({
   return (
     <View style={{ gap: 10 }}>
       {mine.length > 0 && (
-        <TurnSection title="Tu turno">{mine.map(({ index, rule }) => row(`${index}`, rule))}</TurnSection>
+        <TurnSection title={turnLabels[0]}>{mine.map(({ index, rule }) => row(`${index}`, rule))}</TurnSection>
       )}
       {theirs.length > 0 && (
-        <TurnSection title="Turno del rival">{theirs.map(({ index, rule }) => row(`${index}b`, rule))}</TurnSection>
+        <TurnSection title={turnLabels[1]}>{theirs.map(({ index, rule }) => row(`${index}b`, rule))}</TurnSection>
       )}
       {end.length > 0 && (
         <TurnSection title="Fin de la batalla">{end.map(({ index, rule }) => row(`${index}`, rule))}</TurnSection>
