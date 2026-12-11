@@ -30,6 +30,7 @@ import { supabase } from '@/lib/supabase';
 interface PlayerForm {
   userId: string | null;
   username: string;
+  displayName?: string | null;
   faction: string | null;
   detachments: string[];
   armyList: string;
@@ -214,8 +215,8 @@ export default function NewMatch() {
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'match_players', filter: `match_id=eq.${draftId}` }, async (payload) => {
         const row = payload.new as { seat: number; user_id: string | null };
         if (row.seat !== 2 || !row.user_id) return;
-        const { data } = await supabase.from('profiles').select('username').eq('id', row.user_id).maybeSingle();
-        setOpp((o) => ({ ...o, userId: row.user_id, username: data?.username ?? o.username }));
+        const { data } = await supabase.from('profiles').select('username, display_name').eq('id', row.user_id).maybeSingle();
+        setOpp((o) => ({ ...o, userId: row.user_id, username: data?.username ?? o.username, displayName: data?.display_name ?? null }));
         setLookup('found');
         setInviteCode(null);
       })
@@ -393,6 +394,7 @@ export default function NewMatch() {
     setSaving(false);
     if (pErr) return Alert.alert('Error', pErr.message);
     started.current = true;
+    if (draftId) await supabase.from('match_join_codes').delete().eq('match_id', draftId);
     router.replace({ pathname: '/match/[id]', params: { id: match.id } });
   }
 
@@ -456,7 +458,7 @@ export default function NewMatch() {
               )}
               {draftId && opp.userId && (
                 <Card>
-                  <Text style={{ color: colors.win, fontWeight: '700' }}>{`✓ ${opp.username} se ha unido a la partida`}</Text>
+                  <Text style={{ color: colors.win, fontWeight: '700' }}>{`✓ ${opp.displayName || opp.username} se ha unido a la partida`}</Text>
                   <Muted>Elige su facción y destacamentos (o una de sus listas guardadas).</Muted>
                 </Card>
               )}
