@@ -535,7 +535,7 @@ export default function MatchScreen() {
           const pCard = primaryCard(p.primary_mission);
           const useChecklist = !!pCard;
           // Rondas antiguas con PV puestos a mano antes de existir las casillas.
-          const manualPrimary = !!pCard && !primaryRow?.primary_detail && primary > 0;
+          const manualPrimary = !!pCard && !primaryRow?.primary_detail && primary > 0 && !lockedFor(p) && !finished;
           const mySecs = secondaries.filter((s) => s.match_player_id === p.id && s.round === round);
           const roundScore = scores[p.id]?.rounds.find((r) => r.round === round);
           const secRound = roundScore?.secondary ?? 0;
