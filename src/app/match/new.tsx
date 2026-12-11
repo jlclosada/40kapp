@@ -1,9 +1,11 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   KeyboardAvoidingView,
   Platform,
+  Pressable,
   ScrollView,
   Switch,
   Text,
@@ -18,6 +20,8 @@ import { Button, Card, Chip, ChipGroup, colors, Input, Label, Muted, Picker, Scr
 import { listsOf, type ArmyList } from '@/lib/lists';
 import { winChance, type Game } from '@/lib/analytics';
 import { loadGames } from '@/lib/analytics-data';
+import { ensureJoinCode, joinUrl } from '@/lib/join';
+import QRCode from 'react-native-qrcode-svg';
 import { ALLEGIANCE_LABEL, availableDispositions, FACTIONS, getFaction } from '@/data/factions';
 import { getDisposition, layoutLabel, primaryFor, type ForceDisposition, type LayoutOption } from '@/data/missions';
 import { useAuth } from '@/lib/auth';
@@ -187,6 +191,68 @@ export default function NewMatch() {
   const [oppLists, setOppLists] = useState<ArmyList[]>([]);
   const points = Number(pointsLimit);
   const [history, setHistory] = useState<Game[]>([]);
+  // Invitación por QR: se guarda la partida como borrador para que el rival pueda unirse ya.
+  const [draftId, setDraftId] = useState<string | null>(null);
+  const [inviteCode, setInviteCode] = useState<string | null>(null);
+  const [inviting, setInviting] = useState(false);
+  const started = useRef(false);
+  const draftRef = useRef<string | null>(null);
+
+  // Si se sale del asistente sin empezar la partida, se borra el borrador.
+  useEffect(
+    () => () => {
+      if (draftRef.current && !started.current) supabase.from('matches').delete().eq('id', draftRef.current).then(() => {});
+    },
+    [],
+  );
+
+  // Cuando el rival escanea el QR y se une, aparece aquí en vivo con su usuario.
+  useEffect(() => {
+    if (!draftId) return;
+    const channel = supabase
+      .channel(`draft-${draftId}`)
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'match_players', filter: `match_id=eq.${draftId}` }, async (payload) => {
+        const row = payload.new as { seat: number; user_id: string | null };
+        if (row.seat !== 2 || !row.user_id) return;
+        const { data } = await supabase.from('profiles').select('username').eq('id', row.user_id).maybeSingle();
+        setOpp((o) => ({ ...o, userId: row.user_id, username: data?.username ?? o.username }));
+        setLookup('found');
+        setInviteCode(null);
+      })
+      .subscribe();
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [draftId]);
+
+  async function inviteWithQr() {
+    if (!session || !me.faction) return;
+    setInviting(true);
+    try {
+      let id = draftId;
+      if (!id) {
+        const { data: m, error } = await supabase
+          .from('matches')
+          .insert({ created_by: session.user.id, points_limit: points, status: 'setup' })
+          .select()
+          .single();
+        if (error || !m) throw error ?? new Error('No se pudo crear la partida');
+        id = m.id as string;
+        const { error: pErr } = await supabase.from('match_players').insert([
+          { match_id: id, seat: 1, user_id: session.user.id, faction: me.faction, detachments: me.detachments },
+          { match_id: id, seat: 2, user_id: null, guest_name: 'Rival', faction: opp.faction ?? me.faction, detachments: [] },
+        ]);
+        if (pErr) throw pErr;
+        draftRef.current = id;
+        setDraftId(id);
+      }
+      setInviteCode(await ensureJoinCode(id));
+    } catch (e) {
+      Alert.alert('Error', (e as Error).message);
+    } finally {
+      setInviting(false);
+    }
+  }
   const myId = pairingId ? me.userId : session?.user.id;
 
   // Historial del jugador para estimar sus opciones contra la facción rival.
@@ -288,16 +354,18 @@ export default function NewMatch() {
   async function create() {
     if (!session || !me.disposition || !opp.disposition) return;
     setSaving(true);
-    const { data: match, error } = await supabase
-      .from('matches')
-      .insert({
-        created_by: session.user.id,
-        points_limit: points,
-        terrain_layout: layout ? layoutLabel(me.disposition, opp.disposition, layout) : null,
-        pairing_id: pairingId ?? null,
-      })
-      .select()
-      .single();
+    const fields = {
+      points_limit: points,
+      terrain_layout: layout ? layoutLabel(me.disposition, opp.disposition, layout) : null,
+      pairing_id: pairingId ?? null,
+    };
+    const { data: match, error } = draftId
+      ? await supabase.from('matches').update({ ...fields, status: 'in_progress' }).eq('id', draftId).select().single()
+      : await supabase
+          .from('matches')
+          .insert({ created_by: session.user.id, ...fields })
+          .select()
+          .single();
     if (error || !match) {
       setSaving(false);
       return Alert.alert('Error', error?.message ?? 'No se pudo crear la partida');
@@ -318,11 +386,13 @@ export default function NewMatch() {
       deploys_first: deploysFirst === seat,
       first_turn: firstTurn === seat,
     });
-    const { error: pErr } = await supabase
-      .from('match_players')
-      .insert([row(me, 1, pairingId ? me.userId : session.user.id, primaryMe), row(opp, 2, opp.userId, primaryOpp)]);
+    const rows = [row(me, 1, pairingId ? me.userId : session.user.id, primaryMe), row(opp, 2, opp.userId, primaryOpp)];
+    const { error: pErr } = draftId
+      ? await supabase.from('match_players').upsert(rows, { onConflict: 'match_id,seat' })
+      : await supabase.from('match_players').insert(rows);
     setSaving(false);
     if (pErr) return Alert.alert('Error', pErr.message);
+    started.current = true;
     router.replace({ pathname: '/match/[id]', params: { id: match.id } });
   }
 
@@ -361,6 +431,35 @@ export default function NewMatch() {
           {step === 1 && (
             <>
               <StepTitle title="Ejército rival" subtitle="Quién es tu rival, su facción y sus destacamentos." />
+              {!pairingId && !(draftId && opp.userId) && (
+                <Card>
+                  {inviteCode ? (
+                    <View style={{ alignItems: 'center', gap: 10 }}>
+                      <Text style={[styles.text, { fontWeight: '700' }]}>Que tu rival escanee este QR</Text>
+                      <View style={{ padding: 12, backgroundColor: '#fff', borderRadius: 12 }}>
+                        <QRCode value={joinUrl(inviteCode)} size={190} />
+                      </View>
+                      <Text style={{ color: colors.text, fontSize: 26, fontWeight: '800', letterSpacing: 6 }}>{inviteCode}</Text>
+                      <Muted>Al unirse aparecerá aquí su usuario. Mientras, puedes ir eligiendo su ejército.</Muted>
+                      <ActivityIndicator color={colors.accent} />
+                    </View>
+                  ) : (
+                    <Pressable onPress={inviteWithQr} disabled={inviting} style={{ flexDirection: 'row', alignItems: 'center' }}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={[styles.text, { fontWeight: '700' }]}>¿Tu rival tiene la app?</Text>
+                        <Muted>Genera un QR: lo escanea y se une a la partida con su cuenta.</Muted>
+                      </View>
+                      <Text style={{ color: colors.accent, fontWeight: '700', marginLeft: 8 }}>{inviting ? '…' : 'Generar QR'}</Text>
+                    </Pressable>
+                  )}
+                </Card>
+              )}
+              {draftId && opp.userId && (
+                <Card>
+                  <Text style={{ color: colors.win, fontWeight: '700' }}>{`✓ ${opp.username} se ha unido a la partida`}</Text>
+                  <Muted>Elige su facción y destacamentos (o una de sus listas guardadas).</Muted>
+                </Card>
+              )}
               <Input
                 placeholder="Usuario registrado o nombre de invitado"
                 autoCapitalize="none"

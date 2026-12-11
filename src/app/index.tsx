@@ -86,6 +86,7 @@ export default function Home() {
       .from('matches')
       .select('*, match_players(*, profile:profiles(username, display_name))')
       .or(filter)
+      .neq('status', 'setup')
       .order('played_at', { ascending: false })
       .limit(50);
     setRows((data as Row[]) ?? []);
